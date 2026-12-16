@@ -11,6 +11,9 @@ import { useCreateElement } from "../clients/create-element";
 import { useCreateModel } from "../clients/create-model";
 import { useCreateScenario } from "../clients/create-scenario";
 import { getClassDiagramByIdKey } from "../clients/get-class-diagram-by-id";
+import { getDiagramByIdKey } from "../clients/get-diagram-by-id";
+import { getElementsByModelIdKey } from "../clients/get-elements-by-model-id";
+import { getRelationshipsByModelIdKey } from "../clients/get-relationships-by-model-id";
 import { useRemoveClassDiagram } from "../clients/remove-class-diagram";
 import { useRemoveClassElement } from "../clients/remove-class-element";
 import { useRemoveDiagram } from "../clients/remove-diagram";
@@ -18,9 +21,11 @@ import { useRemoveElement } from "../clients/remove-element";
 import { useRemoveScenario } from "../clients/remove-scenario";
 import { useUpdateClassDiagram } from "../clients/update-class-diagram";
 import { useUpdateDiagram } from "../clients/update-diagram";
+import { useUpdateDiagramLayout } from "../clients/update-diagram-layout";
 import { useUpdateScenario } from "../clients/update-scenario";
 import type { WorkbenchModelData } from "../components/workbench/workbench";
 import { getClassElementTypeInfo } from "../constants/class-diagram";
+import { nodesToArchLayouts } from "../helpers/arch-canvas";
 import { resolveDiagramLayer } from "../helpers/diagram";
 import { getElementTypeInfo } from "../helpers/element";
 import { getLayerInfo } from "../helpers/layer";
@@ -78,6 +83,7 @@ export function useExplorerActions({
   const removeClassElement = useRemoveClassElement();
   const removeScenario = useRemoveScenario();
   const updateDiagram = useUpdateDiagram();
+  const updateDiagramLayout = useUpdateDiagramLayout();
   const updateClassDiagram = useUpdateClassDiagram();
   const updateScenario = useUpdateScenario();
   const queryClient = useQueryClient();
@@ -189,6 +195,46 @@ export function useExplorerActions({
       } else {
         removeElement.mutate(element.id, {
           onSuccess: () => {
+            const { nodes, diagramId, removeNode, updateNode } =
+              useCanvasStore.getState();
+            const wasOnCanvas = nodes.some((n) => n.id === element.id);
+            if (wasOnCanvas) {
+              const absLayouts = nodesToArchLayouts(nodes as never);
+              const posById = new Map(
+                absLayouts.map((l) => [l.elementId, l.position]),
+              );
+              for (const child of nodes.filter(
+                (n) => n.parentId === element.id,
+              )) {
+                updateNode(child.id, {
+                  parentId: undefined,
+                  extent: undefined,
+                  position: posById.get(child.id) ?? child.position,
+                });
+              }
+              removeNode(element.id);
+              if (diagramId) {
+                const updatedLayouts = nodesToArchLayouts(
+                  useCanvasStore.getState().nodes as never,
+                );
+                updateDiagramLayout.mutate(
+                  { id: diagramId, elementLayouts: updatedLayouts },
+                  {
+                    onSuccess: () => {
+                      queryClient.invalidateQueries({
+                        queryKey: getDiagramByIdKey(diagramId),
+                      });
+                    },
+                  },
+                );
+              }
+            }
+            queryClient.invalidateQueries({
+              queryKey: getElementsByModelIdKey(modelId),
+            });
+            queryClient.invalidateQueries({
+              queryKey: getRelationshipsByModelIdKey(modelId),
+            });
             toast.success("Element deleted");
             onTreeChanged();
           },
@@ -197,7 +243,14 @@ export function useExplorerActions({
         });
       }
     },
-    [removeElement, removeClassElement, modelData, onTreeChanged, queryClient],
+    [
+      removeElement,
+      removeClassElement,
+      updateDiagramLayout,
+      modelData,
+      onTreeChanged,
+      queryClient,
+    ],
   );
 
   const onDeleteDiagram = useCallback(

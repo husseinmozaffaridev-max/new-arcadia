@@ -75,7 +75,6 @@ export class UpdateRelationshipDTO {
   private static validateDescription(description?: string): string | undefined {
     if (description === undefined || description === null) return undefined;
     const trimmed = description.trim();
-    if (trimmed.length === 0) return undefined;
     if (trimmed.length > 500) {
       throw new Error("Relationship description cannot exceed 500 characters");
     }

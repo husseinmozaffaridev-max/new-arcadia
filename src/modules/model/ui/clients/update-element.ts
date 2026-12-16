@@ -8,6 +8,7 @@ export function useUpdateElement() {
     mutationFn: updateElement,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workbench-data"] });
+      queryClient.invalidateQueries({ queryKey: ["get-elements-by-model-id"] });
     },
   });
 }

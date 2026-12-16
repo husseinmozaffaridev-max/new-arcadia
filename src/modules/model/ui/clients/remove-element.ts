@@ -8,6 +8,11 @@ export function useRemoveElement() {
     mutationFn: removeElement,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workbench-data"] });
+      queryClient.invalidateQueries({ queryKey: ["get-elements-by-model-id"] });
+      queryClient.invalidateQueries({
+        queryKey: ["get-relationships-by-model-id"],
+      });
+      queryClient.invalidateQueries({ queryKey: ["get-diagram-by-id"] });
     },
   });
 }

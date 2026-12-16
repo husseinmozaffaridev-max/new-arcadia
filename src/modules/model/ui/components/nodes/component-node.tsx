@@ -91,7 +91,7 @@ function ComponentNodeComponent({
   return (
     <div
       className={cn(
-        "relative flex min-h-14 min-w-40 items-center justify-center border-2 px-5 py-2.5 text-center select-none",
+        "relative flex h-full w-full min-h-14 min-w-40 items-start justify-center border-2 px-5 pt-2.5 pb-2 text-center select-none",
         selected && "shadow-[0_0_0_2px_hsl(var(--primary))]",
         data.status === "DEPRECATED" && "opacity-60",
       )}

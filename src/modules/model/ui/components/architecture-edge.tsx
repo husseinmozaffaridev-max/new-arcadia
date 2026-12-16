@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   BaseEdge,
   type Edge,
@@ -5,12 +6,16 @@ import {
   type EdgeProps,
   getBezierPath,
 } from "@xyflow/react";
-import { memo } from "react";
+import { memo, useCallback, useRef, useState } from "react";
+import { toast } from "sonner";
+import { getElementRelationsKey } from "../clients/get-element-relations";
+import { useUpdateRelationship } from "../clients/update-relationship";
 import {
   getEdgeVisual,
   getRelationshipTypeInfo,
 } from "../helpers/relationship";
-import type { RelationshipEdgeData } from "../stores/canvas";
+import { type RelationshipEdgeData, useCanvasStore } from "../stores/canvas";
+import { useCanEditActiveLayer } from "../stores/workbench";
 
 function ArrowMarker({ id, color }: { id: string; color: string }) {
   return (
@@ -71,6 +76,8 @@ function getMarkerId(type: string, edgeId: string, position: "end" | "start") {
 
 function ArchitectureEdgeComponent({
   id,
+  source,
+  target,
   sourceX,
   sourceY,
   targetX,
@@ -80,6 +87,16 @@ function ArchitectureEdgeComponent({
   data,
   selected,
 }: EdgeProps<Edge<RelationshipEdgeData>>) {
+  const canEdit = useCanEditActiveLayer();
+  const selectEdge = useCanvasStore((s) => s.selectEdge);
+  const updateEdgeData = useCanvasStore((s) => s.updateEdgeData);
+  const updateRelationship = useUpdateRelationship();
+  const queryClient = useQueryClient();
+
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [editName, setEditName] = useState(data?.name ?? "");
+  const inputRef = useRef<HTMLInputElement>(null);
+
   const [edgePath, labelX, labelY] = getBezierPath({
     sourceX,
     sourceY,
@@ -100,6 +117,54 @@ function ArchitectureEdgeComponent({
       (data?.relationshipType
         ? getRelationshipTypeInfo(data.relationshipType).label
         : "");
+
+  const handleDoubleClickLabel = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (!canEdit || data?.hierarchy) return;
+      setEditName(data?.name ?? edgeLabel);
+      setIsEditingName(true);
+      setTimeout(() => inputRef.current?.select(), 10);
+    },
+    [canEdit, data?.hierarchy, data?.name, edgeLabel],
+  );
+
+  const handleSaveName = useCallback(() => {
+    const trimmed = editName.trim();
+    if (trimmed && data && trimmed !== data.name) {
+      updateRelationship.mutate(
+        {
+          id,
+          modelId: data.modelId,
+          name: trimmed,
+        },
+        {
+          onSuccess: ({ data: updated }) => {
+            updateEdgeData(id, { name: updated.name });
+            queryClient.invalidateQueries({
+              queryKey: getElementRelationsKey(source),
+            });
+            queryClient.invalidateQueries({
+              queryKey: getElementRelationsKey(target),
+            });
+          },
+          onError: ({ message }) => {
+            toast.error(message || "Failed to rename relationship");
+          },
+        },
+      );
+    }
+    setIsEditingName(false);
+  }, [
+    editName,
+    data,
+    id,
+    source,
+    target,
+    updateRelationship,
+    updateEdgeData,
+    queryClient,
+  ]);
 
   const strokeColor = spec?.strokeColor ?? "#94a3b8";
   const strokeWidth = selected
@@ -135,6 +200,7 @@ function ArchitectureEdgeComponent({
       <BaseEdge
         id={id}
         path={edgePath}
+        interactionWidth={20}
         style={{
           stroke: strokeColor,
           strokeWidth,
@@ -149,18 +215,49 @@ function ArchitectureEdgeComponent({
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
             }}
-            className="absolute pointer-events-none nodrag nopan"
+            className="absolute pointer-events-auto nodrag nopan"
           >
-            <span
-              className="rounded px-1 py-0.5 text-[10px] font-medium"
-              style={{
-                backgroundColor: "hsl(var(--background))",
-                color: strokeColor,
-                border: `1px solid ${strokeColor}`,
-              }}
-            >
-              {edgeLabel}
-            </span>
+            {isEditingName ? (
+              <input
+                ref={inputRef}
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                onBlur={handleSaveName}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleSaveName();
+                  if (e.key === "Escape") setIsEditingName(false);
+                }}
+                onClick={(e) => e.stopPropagation()}
+                className="min-w-20 rounded px-1.5 py-0.5 text-center text-[10px] font-medium outline-none"
+                style={{
+                  backgroundColor: "hsl(var(--background))",
+                  color: strokeColor,
+                  border: `1.5px solid ${strokeColor}`,
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  selectEdge(id);
+                }}
+                onDoubleClick={handleDoubleClickLabel}
+                className="cursor-pointer rounded px-1 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: "hsl(var(--background))",
+                  color: strokeColor,
+                  border: `1px solid ${strokeColor}`,
+                }}
+                title={
+                  canEdit && !data?.hierarchy
+                    ? "Click to select, double-click to rename"
+                    : undefined
+                }
+              >
+                {edgeLabel}
+              </button>
+            )}
           </div>
         </EdgeLabelRenderer>
       )}

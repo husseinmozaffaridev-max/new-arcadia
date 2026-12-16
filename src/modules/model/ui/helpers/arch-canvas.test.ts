@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Element } from "../types/element";
-import { buildArchEdges, buildArchNodes } from "./arch-canvas";
+import {
+  buildArchEdges,
+  buildArchNodes,
+  nodesToArchLayouts,
+} from "./arch-canvas";
 
 const relationships = [
   {
@@ -142,5 +146,100 @@ describe("buildArchEdges", () => {
     );
     expect(edges).toHaveLength(1);
     expect(edges[0]?.data?.hierarchy).toBe(true);
+  });
+});
+
+describe("container resizing and parent-first ordering", () => {
+  it("orders parent containers before nested children in buildArchNodes", () => {
+    const now = "2026-01-01T00:00:00.000Z";
+    const elements: Element[] = [
+      {
+        id: "fn-1",
+        modelId: "model",
+        type: "SystemFunction",
+        name: "Compute",
+        status: "DRAFT",
+        parentId: "sys-1",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "sys-1",
+        modelId: "model",
+        type: "System",
+        name: "System",
+        status: "DRAFT",
+        parentId: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+    const layouts = [
+      {
+        elementId: "fn-1",
+        position: { x: 140, y: 150 },
+        size: { width: 160, height: 60 },
+      },
+      {
+        elementId: "sys-1",
+        position: { x: 100, y: 100 },
+        size: { width: 420, height: 280 },
+      },
+    ];
+
+    const diagramNodes = buildArchNodes(elements, layouts, "model", "SAB");
+    expect(diagramNodes.map((n) => n.id)).toEqual(["sys-1", "fn-1"]);
+    expect(diagramNodes[0]).toMatchObject({
+      width: 420,
+      height: 280,
+    });
+    expect(diagramNodes[1]).toMatchObject({
+      parentId: "sys-1",
+      extent: "parent",
+      position: { x: 40, y: 50 },
+    });
+  });
+
+  it("extracts resized node dimensions from width, style, or measured in nodesToArchLayouts", () => {
+    const layouts = nodesToArchLayouts([
+      {
+        id: "n1",
+        position: { x: 10, y: 20 },
+        width: 380,
+        height: 240,
+        data: { elementId: "n1" },
+      },
+      {
+        id: "n2",
+        position: { x: 30, y: 40 },
+        style: { width: "300px", height: 180 },
+        data: { elementId: "n2", parentId: "n1" },
+        parentId: "n1",
+      },
+      {
+        id: "n3",
+        position: { x: 5, y: 5 },
+        measured: { width: 210, height: 95 },
+        data: { elementId: "n3" },
+      },
+    ]);
+
+    expect(layouts).toEqual([
+      {
+        elementId: "n1",
+        position: { x: 10, y: 20 },
+        size: { width: 380, height: 240 },
+      },
+      {
+        elementId: "n2",
+        position: { x: 40, y: 60 },
+        size: { width: 300, height: 180 },
+      },
+      {
+        elementId: "n3",
+        position: { x: 5, y: 5 },
+        size: { width: 210, height: 95 },
+      },
+    ]);
   });
 });

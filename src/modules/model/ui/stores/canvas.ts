@@ -1,6 +1,9 @@
 import type { Edge, Node, XYPosition } from "@xyflow/react";
 import { create } from "zustand";
+import { sortNodesParentsFirst } from "../helpers/arch-canvas";
+import type { ClassElementTypeValue } from "../types/class-diagram";
 import type { ElementTypeValue } from "../types/element";
+import type { LayerValue } from "../types/layer";
 import type { RelationshipTypeValue } from "../types/relationship";
 
 // Re-export types from typed stores for backward compatibility.
@@ -37,9 +40,44 @@ export interface ElementInsertRequest {
   token: number;
 }
 
+export type CanvasHistoryEffect =
+  | { kind: "layout" }
+  | {
+      kind: "create-arch-element";
+      elementId: string;
+      modelId: string;
+      elementType: ElementTypeValue;
+      layer: LayerValue;
+      name: string;
+      description?: string;
+      parentId?: string | null;
+    }
+  | {
+      kind: "create-class-element";
+      elementId: string;
+      modelId: string;
+      elementType: ClassElementTypeValue;
+      layer: LayerValue;
+      name: string;
+    }
+  | {
+      kind: "create-arch-relationship";
+      relationshipId: string;
+      modelId: string;
+    }
+  | {
+      kind: "reparent-arch-element";
+      elementId: string;
+      name: string;
+      description?: string;
+      prevParentId: string | null;
+      nextParentId: string | null;
+    };
+
 interface CanvasSnapshot {
   nodes: CanvasNode[];
   edges: CanvasEdge[];
+  effect?: CanvasHistoryEffect;
 }
 
 const MAX_HISTORY = 50;
@@ -67,9 +105,16 @@ export interface CanvasState {
   ) => void;
   setNodes: (nodes: CanvasNode[]) => void;
   setEdges: (edges: CanvasEdge[]) => void;
-  pushHistory: () => void;
+  pushHistory: (
+    effect?: CanvasHistoryEffect,
+    snapshotOverride?: { nodes: CanvasNode[]; edges: CanvasEdge[] },
+  ) => void;
+  annotateLastHistory: (effect: CanvasHistoryEffect) => void;
   undo: () => void;
   redo: () => void;
+  undoStep: () => { undone: true; effect?: CanvasHistoryEffect } | null;
+  redoStep: () => { redone: true; effect?: CanvasHistoryEffect } | null;
+  remapElementId: (oldId: string, newId: string) => void;
   addNode: (node: CanvasNode) => void;
   updateNodePosition: (id: string, position: XYPosition) => void;
   updateNode: (id: string, partial: Partial<CanvasNode>) => void;
@@ -92,6 +137,51 @@ export interface CanvasState {
   reset: () => void;
 }
 
+function remapSnapshotId(
+  snapshot: CanvasSnapshot,
+  oldId: string,
+  newId: string,
+): CanvasSnapshot {
+  const remapEffect = (
+    eff?: CanvasHistoryEffect,
+  ): CanvasHistoryEffect | undefined => {
+    if (!eff) return eff;
+    if ("elementId" in eff && eff.elementId === oldId) {
+      return { ...eff, elementId: newId };
+    }
+    return eff;
+  };
+
+  return {
+    nodes: snapshot.nodes.map((n) => {
+      const nextId = n.id === oldId ? newId : n.id;
+      const nextParentId = n.parentId === oldId ? newId : n.parentId;
+      const nextData =
+        n.data && "elementId" in n.data && n.data.elementId === oldId
+          ? {
+              ...n.data,
+              elementId: newId,
+              parentId: n.data.parentId === oldId ? newId : n.data.parentId,
+            }
+          : n.data && "parentId" in n.data && n.data.parentId === oldId
+            ? { ...n.data, parentId: newId }
+            : n.data;
+      return {
+        ...n,
+        id: nextId,
+        parentId: nextParentId,
+        data: nextData,
+      } as CanvasNode;
+    }),
+    edges: snapshot.edges.map((e) => ({
+      ...e,
+      source: e.source === oldId ? newId : e.source,
+      target: e.target === oldId ? newId : e.target,
+    })) as CanvasEdge[],
+    effect: remapEffect(snapshot.effect),
+  };
+}
+
 export const useCanvasStore = create<CanvasState>((set) => ({
   diagramId: null,
   modelId: null,
@@ -110,7 +200,7 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     set({
       diagramId,
       modelId,
-      nodes,
+      nodes: sortNodesParentsFirst(nodes),
       edges,
       selectedNodeId: null,
       selectedEdgeId: null,
@@ -121,25 +211,52 @@ export const useCanvasStore = create<CanvasState>((set) => ({
       canRedo: false,
     }),
 
-  setNodes: (nodes) => set({ nodes }),
+  setNodes: (nodes) => set({ nodes: sortNodesParentsFirst(nodes) }),
   setEdges: (edges) => set({ edges }),
 
-  pushHistory: () =>
+  pushHistory: (effect, snapshotOverride) =>
     set((s) => {
-      const snapshot: CanvasSnapshot = { nodes: s.nodes, edges: s.edges };
+      const snapshot: CanvasSnapshot = {
+        nodes: snapshotOverride?.nodes ?? s.nodes,
+        edges: snapshotOverride?.edges ?? s.edges,
+        effect,
+      };
       const newPast = [...s.past, snapshot].slice(-MAX_HISTORY);
       return { past: newPast, future: [], canUndo: true, canRedo: false };
     }),
 
-  undo: () =>
+  annotateLastHistory: (effect) =>
+    set((s) => {
+      if (s.past.length === 0) return {};
+      const newPast = [...s.past];
+      const last = newPast[newPast.length - 1];
+      newPast[newPast.length - 1] = { ...last, effect };
+      return { past: newPast };
+    }),
+
+  undo: () => {
+    useCanvasStore.getState().undoStep();
+  },
+
+  redo: () => {
+    useCanvasStore.getState().redoStep();
+  },
+
+  undoStep: () => {
+    let result: { undone: true; effect?: CanvasHistoryEffect } | null = null;
     set((s) => {
       if (s.past.length === 0) return {};
       const newPast = [...s.past];
       const prev = newPast.pop();
-      const newFuture = [...s.future, { nodes: s.nodes, edges: s.edges }];
+      if (!prev) return {};
+      result = { undone: true, effect: prev.effect };
+      const newFuture = [
+        ...s.future,
+        { nodes: s.nodes, edges: s.edges, effect: prev.effect },
+      ];
       return {
-        nodes: prev?.nodes,
-        edges: prev?.edges,
+        nodes: sortNodesParentsFirst(prev.nodes),
+        edges: prev.edges,
         past: newPast,
         future: newFuture,
         canUndo: newPast.length > 0,
@@ -147,17 +264,25 @@ export const useCanvasStore = create<CanvasState>((set) => ({
         selectedNodeId: null,
         selectedEdgeId: null,
       };
-    }),
+    });
+    return result;
+  },
 
-  redo: () =>
+  redoStep: () => {
+    let result: { redone: true; effect?: CanvasHistoryEffect } | null = null;
     set((s) => {
       if (s.future.length === 0) return {};
       const newFuture = [...s.future];
       const next = newFuture.pop();
-      const newPast = [...s.past, { nodes: s.nodes, edges: s.edges }];
+      if (!next) return {};
+      result = { redone: true, effect: next.effect };
+      const newPast = [
+        ...s.past,
+        { nodes: s.nodes, edges: s.edges, effect: next.effect },
+      ];
       return {
-        nodes: next?.nodes,
-        edges: next?.edges,
+        nodes: sortNodesParentsFirst(next.nodes),
+        edges: next.edges,
         past: newPast,
         future: newFuture,
         canUndo: true,
@@ -165,9 +290,28 @@ export const useCanvasStore = create<CanvasState>((set) => ({
         selectedNodeId: null,
         selectedEdgeId: null,
       };
+    });
+    return result;
+  },
+
+  remapElementId: (oldId, newId) =>
+    set((s) => {
+      const remappedCurrent = remapSnapshotId(
+        { nodes: s.nodes, edges: s.edges },
+        oldId,
+        newId,
+      );
+      return {
+        nodes: sortNodesParentsFirst(remappedCurrent.nodes),
+        edges: remappedCurrent.edges,
+        past: s.past.map((snap) => remapSnapshotId(snap, oldId, newId)),
+        future: s.future.map((snap) => remapSnapshotId(snap, oldId, newId)),
+        selectedNodeId: s.selectedNodeId === oldId ? newId : s.selectedNodeId,
+      };
     }),
 
-  addNode: (node) => set((s) => ({ nodes: [...s.nodes, node] })),
+  addNode: (node) =>
+    set((s) => ({ nodes: sortNodesParentsFirst([...s.nodes, node]) })),
 
   updateNodePosition: (id, position) =>
     set((s) => ({

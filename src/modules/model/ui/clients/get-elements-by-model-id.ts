@@ -1,7 +1,7 @@
 import { useServerQuery } from "@/modules/shared/ui/hooks/use-query";
 import { getElementsByModelId } from "../../presentation/server-actions/get-elements-by-model-id";
 
-const getElementsByModelIdKey = (modelId: string) => [
+export const getElementsByModelIdKey = (modelId: string) => [
   "get-elements-by-model-id",
   modelId,
 ];

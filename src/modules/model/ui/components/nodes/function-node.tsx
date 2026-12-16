@@ -92,7 +92,7 @@ function FunctionNodeComponent({
   return (
     <div
       className={cn(
-        "relative min-w-36 overflow-hidden rounded-lg border-2 bg-background select-none",
+        "relative flex h-full w-full min-w-36 flex-col rounded-lg border-2 bg-background select-none",
         selected && "shadow-[0_0_0_2px_hsl(var(--primary))]",
         data.status === "DEPRECATED" && "opacity-60",
       )}
@@ -100,7 +100,7 @@ function FunctionNodeComponent({
     >
       {/* نوار عنوان رنگی */}
       <div
-        className="px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-white/95"
+        className="rounded-t-[6px] px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-white/95"
         style={{ backgroundColor: spec.strokeColor }}
       >
         {typeInfo.label}
@@ -108,7 +108,7 @@ function FunctionNodeComponent({
 
       <div
         className={cn(
-          "px-3 py-2.5 text-center text-[11px] font-medium leading-tight",
+          "flex flex-1 items-center justify-center rounded-b-[6px] px-3 py-2.5 text-center text-[11px] font-medium leading-tight",
           canEdit && "cursor-grab active:cursor-grabbing",
         )}
         style={{ backgroundColor: spec.fillColor, color: spec.strokeColor }}

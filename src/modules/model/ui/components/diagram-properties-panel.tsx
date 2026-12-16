@@ -105,7 +105,7 @@ export function DiagramPropertiesPanel({
             <TraceLinksList elementId={node?.data.elementId} />
           </>
         )}
-        {edge && <EdgeProperties edge={edge} />}
+        {edge && <EdgeProperties key={edge.id} edge={edge} />}
 
         {!node && !edge && (
           <div className="flex flex-col items-center justify-center text-center gap-3 text-muted-foreground">
@@ -359,6 +359,7 @@ export function EdgeProperties({ edge }: EdgePropertiesProps) {
   const [name, setName] = useState(edge?.data?.name ?? "");
   const [description, setDescription] = useState(edge?.data?.description ?? "");
 
+  const queryClient = useQueryClient();
   const selectNode = useCanvasStore((state) => state.selectNode);
 
   const updateRelationship = useUpdateRelationship();
@@ -375,27 +376,45 @@ export function EdgeProperties({ edge }: EdgePropertiesProps) {
   );
 
   useEffect(() => {
-    if (edge) {
-      setName(edge?.data?.name ?? "");
-      setDescription(edge?.data?.description ?? "");
-    }
-  }, [edge]);
+    setName(edge.data?.name ?? "");
+    setDescription(edge.data?.description ?? "");
+  }, [edge.data?.name, edge.data?.description]);
 
   const handleSave = useCallback(() => {
-    if (!edge || !edge?.data) return;
+    if (!edge?.data) return;
+    const currentName = edge.data.name ?? "";
+    const currentDesc = edge.data.description ?? "";
+    const trimmedName = name.trim();
+    const trimmedDesc = description.trim();
+
+    if (!trimmedName) {
+      setName(currentName);
+      if (trimmedDesc === currentDesc) return;
+    }
+
+    const nextName = trimmedName || currentName;
+    if (nextName === currentName && trimmedDesc === currentDesc) {
+      return;
+    }
 
     updateRelationship.mutate(
       {
         modelId: edge.data.modelId,
         id: edge.id,
-        name: name?.trim() || undefined,
-        description: description?.trim() || undefined,
+        name: nextName,
+        description: trimmedDesc,
       },
       {
-        onSuccess: () => {
+        onSuccess: ({ data }) => {
           updateEdgeData(edge.id, {
-            name,
-            description,
+            name: data.name,
+            description: data.description ?? "",
+          });
+          queryClient.invalidateQueries({
+            queryKey: getElementRelationsKey(edge.source),
+          });
+          queryClient.invalidateQueries({
+            queryKey: getElementRelationsKey(edge.target),
           });
         },
         onError: ({ message }) => {
@@ -403,7 +422,14 @@ export function EdgeProperties({ edge }: EdgePropertiesProps) {
         },
       },
     );
-  }, [edge, name, description, updateRelationship, updateEdgeData]);
+  }, [
+    edge,
+    name,
+    description,
+    updateRelationship,
+    updateEdgeData,
+    queryClient,
+  ]);
 
   const spec = getEdgeVisual(
     edge.data?.relationshipType as RelationshipTypeValue,
@@ -498,6 +524,11 @@ export function EdgeProperties({ edge }: EdgePropertiesProps) {
             onBlur={handleSave}
             className="text-sm flex-1"
             onChange={(e) => setDescription(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                handleSave();
+              }
+            }}
           />
         ) : (
           <p id="edge-desc" className="text-sm text-muted-foreground">
@@ -505,6 +536,19 @@ export function EdgeProperties({ edge }: EdgePropertiesProps) {
           </p>
         )}
       </div>
+      {canEdit &&
+        (name.trim() !== (edge.data?.name ?? "") ||
+          description.trim() !== (edge.data?.description ?? "")) && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-7 self-end text-xs"
+            onClick={handleSave}
+            disabled={updateRelationship.isPending}
+          >
+            Save
+          </Button>
+        )}
       {updateRelationship.isPending && <Loading />}
     </div>
   );

@@ -55,18 +55,30 @@ export class UpdateRelationshipUseCase {
       if (!relationship)
         throw new Error(`Relationship not found with id : ${payload.id}`);
 
-      relationship.rename(payload.name);
+      if (payload.name !== undefined) {
+        relationship.rename(payload.name);
+      }
 
-      relationship.updateDescription(payload.description);
+      if (payload.description !== undefined) {
+        relationship.updateDescription(payload.description);
+      }
 
-      relationship.updateProperties({ ...payload.properties });
+      if (payload.properties !== undefined) {
+        relationship.updateProperties({ ...payload.properties });
+      }
 
       const response = await this.relationshipRepository.updateRelationship({
         modelId: payload.modelId,
         id: payload.id,
-        name: relationship.name,
-        description: relationship.description,
-        properties: relationship.properties,
+        name: payload.name !== undefined ? relationship.name : undefined,
+        description:
+          payload.description !== undefined
+            ? relationship.description
+            : undefined,
+        properties:
+          payload.properties !== undefined
+            ? relationship.properties
+            : undefined,
       });
 
       return response.toJSON();

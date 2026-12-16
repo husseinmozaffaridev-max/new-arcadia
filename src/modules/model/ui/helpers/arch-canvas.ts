@@ -100,7 +100,36 @@ export function buildArchNodes(
     }
   }
 
-  return nodes;
+  // React Flow requires parent nodes to appear before their children in the array.
+  return sortNodesParentsFirst(nodes);
+}
+
+/**
+ * Ensures every parent node precedes its descendants so React Flow resolves
+ * `parentId` and `extent: "parent"` reliably regardless of element creation order.
+ */
+export function sortNodesParentsFirst<
+  T extends { id: string; parentId?: string },
+>(nodes: T[]): T[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const depthMemo = new Map<string, number>();
+
+  const getDepth = (id: string, seen = new Set<string>()): number => {
+    const cached = depthMemo.get(id);
+    if (cached !== undefined) return cached;
+    if (seen.has(id)) return 0;
+    const node = byId.get(id);
+    if (!node?.parentId || !byId.has(node.parentId)) {
+      depthMemo.set(id, 0);
+      return 0;
+    }
+    seen.add(id);
+    const depth = getDepth(node.parentId, seen) + 1;
+    depthMemo.set(id, depth);
+    return depth;
+  };
+
+  return [...nodes].sort((a, b) => getDepth(a.id) - getDepth(b.id));
 }
 
 /**
@@ -214,6 +243,15 @@ export function buildArchEdges(
   return edges;
 }
 
+function parseNodeDim(val: unknown): number | undefined {
+  if (typeof val === "number" && Number.isFinite(val) && val > 0) return val;
+  if (typeof val === "string") {
+    const parsed = parseFloat(val);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return undefined;
+}
+
 /**
  * Convert React Flow nodes to absolute layout positions for persistence.
  */
@@ -225,6 +263,8 @@ export function nodesToArchLayouts(
     parentId?: string;
     width?: number;
     height?: number;
+    style?: { width?: number | string; height?: number | string };
+    measured?: { width?: number; height?: number };
   }>,
 ): ElementLayout[] {
   const nodesById = new Map(nodes.map((n) => [n.id ?? n.data.elementId, n]));
@@ -244,12 +284,23 @@ export function nodesToArchLayouts(
       current = parent;
     }
 
+    const width =
+      parseNodeDim(node.width) ??
+      parseNodeDim(node.style?.width) ??
+      parseNodeDim(node.measured?.width) ??
+      DEFAULT_NODE_SIZE.width;
+    const height =
+      parseNodeDim(node.height) ??
+      parseNodeDim(node.style?.height) ??
+      parseNodeDim(node.measured?.height) ??
+      DEFAULT_NODE_SIZE.height;
+
     return {
       position: { x: absX, y: absY },
       elementId: node.data.elementId,
       size: {
-        width: node.width ?? DEFAULT_NODE_SIZE.width,
-        height: node.height ?? DEFAULT_NODE_SIZE.height,
+        width,
+        height,
       },
     };
   });

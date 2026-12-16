@@ -165,6 +165,7 @@ export function ClassCanvasInner({
     onEdgesChange,
     onNodeClick,
     onEdgeClick,
+    onNodeDragStart,
     onNodeDragStop,
     handleDragOver,
     handleConfirm,
@@ -358,7 +359,8 @@ export function ClassCanvasInner({
     (elementType: string, position: { x: number; y: number }) => {
       if (!modelId || !diagramId) return;
 
-      pushHistory();
+      const preNodes = useCanvasStore.getState().nodes;
+      const preEdges = useCanvasStore.getState().edges;
 
       const activeTab = useWorkbenchStore
         .getState()
@@ -401,6 +403,17 @@ export function ClassCanvasInner({
                   );
                 },
                 onSuccess: () => {
+                  pushHistory(
+                    {
+                      kind: "create-class-element",
+                      elementId: el.id,
+                      modelId: String(modelId),
+                      elementType: el.elementType as ClassElementTypeValue,
+                      layer,
+                      name: el.name,
+                    },
+                    { nodes: preNodes, edges: preEdges },
+                  );
                   addNode({
                     id: el.id,
                     type: isContainer ? "package-node" : "class-node",
@@ -408,7 +421,7 @@ export function ClassCanvasInner({
                     data: buildNodeDataFromCreatedElement({
                       id: el.id,
                       name: el.name,
-                      elementType: el.elementType,
+                      elementType: el.elementType as ClassElementTypeValue,
                       modelId: String(modelId),
                       description: el.description,
                       status: el.status,
@@ -595,6 +608,7 @@ export function ClassCanvasInner({
             onNodesChange={onNodesChange}
             onConnect={canEdit ? handleConnect : undefined}
             onEdgesChange={onEdgesChange}
+            onNodeDragStart={canEdit ? onNodeDragStart : undefined}
             onNodeDragStop={canEdit ? onNodeDragStop : undefined}
             nodesDraggable={canEdit}
             nodesConnectable={canEdit}

@@ -27,6 +27,7 @@ import {
   TooltipTrigger,
 } from "@/modules/shared/ui/components/ui/tooltip";
 import { getLayerInfo } from "../helpers/layer";
+import { useCanvasHistorySync } from "../hooks/use-canvas-history";
 import { useClassDiagramLayout } from "../hooks/use-class-diagram-layout";
 import { useDiagramExport } from "../hooks/use-diagram-export";
 import { useRemoveElementSync } from "../hooks/use-remove-element";
@@ -47,8 +48,8 @@ export function DiagramToolbarActions({
   diagramName,
   layer,
 }: DiagramToolbarActionsProps) {
-  const { selectedNodeId, selectedEdgeId, canUndo, canRedo, undo, redo } =
-    useCanvasStore();
+  const { selectedNodeId, selectedEdgeId, canUndo, canRedo } = useCanvasStore();
+  const { undo, redo } = useCanvasHistorySync();
 
   const {
     removeElement,

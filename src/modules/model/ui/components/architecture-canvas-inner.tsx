@@ -5,8 +5,10 @@ import {
   BackgroundVariant,
   Controls,
   MiniMap,
+  type OnNodeDrag,
   Panel,
   ReactFlow,
+  useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useQueryClient } from "@tanstack/react-query";
@@ -25,6 +27,7 @@ import { useConnectElements } from "../clients/connect-elements";
 import { useCreateElement } from "../clients/create-element";
 import { getDiagramByIdKey } from "../clients/get-diagram-by-id";
 import { getElementRelationsKey } from "../clients/get-element-relations";
+import { getElementsByModelIdKey } from "../clients/get-elements-by-model-id";
 import { getRelationshipsByModelIdKey } from "../clients/get-relationships-by-model-id";
 import { useUpdateDiagramLayout } from "../clients/update-diagram-layout";
 import { useUpdateElement } from "../clients/update-element";
@@ -33,6 +36,7 @@ import {
   buildArchNodes,
   cascadePosition,
   nodesToArchLayouts,
+  sortNodesParentsFirst,
 } from "../helpers/arch-canvas";
 import {
   canNestOnDiagram,
@@ -43,8 +47,11 @@ import {
   planHierarchyConnection,
 } from "../helpers/diagram";
 import { getElementTypeInfo, getElementVisual } from "../helpers/element";
+import { getRelationshipTypeInfo } from "../helpers/relationship";
 import { useCanvasBehaviour } from "../hooks/use-canvas-behaviour";
-import { useCanvasStore } from "../stores/canvas";
+import { useSaveManager } from "../hooks/use-save-manager";
+import { type CanvasNode, useCanvasStore } from "../stores/canvas";
+import { useModelStore } from "../stores/model";
 import { useCanEditActiveLayer, useWorkbenchStore } from "../stores/workbench";
 import type { Diagram } from "../types/diagram";
 import type { Element, ElementTypeValue } from "../types/element";
@@ -85,6 +92,34 @@ function isActorType(type?: string): boolean {
   return type.endsWith("Actor");
 }
 
+const NAMED_EXCHANGE_TYPES = new Set<RelationshipTypeValue>([
+  "FunctionalExchange",
+  "OperationalExchange",
+  "LogicalExchange",
+  "PhysicalExchange",
+  "ComponentExchange",
+  "CommunicationMean",
+  "SystemExchange",
+]);
+
+const CONTAINER_ELEMENT_TYPES = new Set<string>([
+  "OperationalEntity",
+  "System",
+  "SystemComponent",
+  "LogicalComponent",
+  "PhysicalNode",
+  "PhysicalComponent",
+]);
+
+function getDefaultArchNodeSize(elementType: string): {
+  width: number;
+  height: number;
+} {
+  return CONTAINER_ELEMENT_TYPES.has(elementType)
+    ? { width: 240, height: 140 }
+    : { width: 160, height: 60 };
+}
+
 export function ArchitectureCanvasInner({
   diagram,
   elements,
@@ -97,6 +132,8 @@ export function ArchitectureCanvasInner({
   // connect, no drag-persist, no delete key, no mutating menu items).
   const canEdit = useCanEditActiveLayer();
 
+  const { screenToFlowPosition } = useReactFlow();
+  const { notifyChange } = useSaveManager();
   const createElement = useCreateElement();
   const updateElement = useUpdateElement();
   const connectElements = useConnectElements();
@@ -153,15 +190,22 @@ export function ArchitectureCanvasInner({
       targetElementId: string;
       type: RelationshipTypeValue;
     }) => {
-      const { modelId, pushHistory, addEdge } = useCanvasStore.getState();
+      const {
+        modelId,
+        nodes: preNodes,
+        edges: preEdges,
+        pushHistory,
+        addEdge,
+      } = useCanvasStore.getState();
       if (!modelId) return;
 
-      pushHistory();
+      const resolvedName =
+        payload.name.trim() || getRelationshipTypeInfo(payload.type).label;
 
       connectElements.mutate(
         {
           modelId,
-          name: payload.name,
+          name: resolvedName,
           description: payload.description,
           relationshipType: payload.type,
           sourceElementId: payload.sourceElementId,
@@ -169,6 +213,14 @@ export function ArchitectureCanvasInner({
         },
         {
           onSuccess: ({ data: relationship }) => {
+            pushHistory(
+              {
+                kind: "create-arch-relationship",
+                relationshipId: relationship.id,
+                modelId,
+              },
+              { nodes: preNodes, edges: preEdges },
+            );
             relationQueryClient.invalidateQueries({
               queryKey: getRelationshipsByModelIdKey(modelId),
             });
@@ -233,6 +285,7 @@ export function ArchitectureCanvasInner({
     onEdgesChange,
     onNodeClick,
     onEdgeClick,
+    onNodeDragStart,
     onNodeDragStop,
     handleDragOver,
     handleConfirm,
@@ -249,17 +302,59 @@ export function ArchitectureCanvasInner({
     },
   });
 
-  // Initialize canvas on mount, clean up on unmount
-  // biome-ignore lint/correctness/useExhaustiveDependencies: initCanvas and reset are stable
+  // Initialize canvas on diagram mount and clean up on unmount
   useEffect(() => {
-    const newNodes = buildArchNodes(
+    initCanvas(diagram.id, diagram.modelId, [], []);
+    return () => reset();
+  }, [initCanvas, reset, diagram.id, diagram.modelId]);
+
+  // Keep canvas synchronized when server query data updates (add/delete/rename from explorer, undo/redo, etc.)
+  useEffect(() => {
+    setVisibleRelationshipIds(diagram.visibleRelationshipIds ?? null);
+    visibleRelationshipIdsRef.current = diagram.visibleRelationshipIds ?? null;
+
+    const serverNodes = buildArchNodes(
       elements,
       diagram.elementLayouts,
       diagram.modelId,
       diagram.type,
     );
-    const nodeIds = new Set(newNodes.map((n) => n.id));
-    const newEdges = buildArchEdges(
+    const serverNodeById = new Map(serverNodes.map((n) => [n.id, n]));
+    const elementById = new Map(elements.map((e) => [e.id, e]));
+    const hasPendingLocalChanges = useModelStore.getState().pendingChanges > 0;
+    const existingNodes = useCanvasStore.getState().nodes;
+    const existingById = new Map(existingNodes.map((n) => [n.id, n]));
+
+    const mergedNodes: CanvasNode[] = [];
+    for (const serverNode of serverNodes) {
+      const existing = existingById.get(serverNode.id);
+      if (existing && (hasPendingLocalChanges || existing.resizing)) {
+        mergedNodes.push({
+          ...existing,
+          data: serverNode.data,
+          parentId: serverNode.parentId,
+          extent: serverNode.extent,
+        });
+      } else if (existing) {
+        mergedNodes.push({
+          ...serverNode,
+          selected: existing.selected,
+        });
+      } else {
+        mergedNodes.push(serverNode);
+      }
+    }
+
+    // Preserve optimistically added nodes that exist in `elements` while layout save is still in flight
+    for (const existing of existingNodes) {
+      if (!serverNodeById.has(existing.id) && elementById.has(existing.id)) {
+        mergedNodes.push(existing);
+      }
+    }
+
+    const sortedNodes = sortNodesParentsFirst(mergedNodes);
+    const nodeIds = new Set(sortedNodes.map((n) => n.id));
+    const nextEdges = buildArchEdges(
       relationships,
       nodeIds,
       diagram.modelId,
@@ -268,9 +363,17 @@ export function ArchitectureCanvasInner({
       diagram.visibleRelationshipIds,
     );
 
-    initCanvas(diagram.id, diagram.modelId, newNodes, newEdges);
-    return () => reset();
-  }, [initCanvas, reset, diagram.type]);
+    const store = useCanvasStore.getState();
+    store.setNodes(sortedNodes);
+    store.setEdges(nextEdges);
+  }, [
+    elements,
+    relationships,
+    diagram.elementLayouts,
+    diagram.visibleRelationshipIds,
+    diagram.modelId,
+    diagram.type,
+  ]);
 
   const toggleRelationshipVisibility = useCallback(
     (relationshipId: string, checked: boolean) => {
@@ -501,7 +604,10 @@ export function ArchitectureCanvasInner({
         return;
       }
 
-      if (allowedTypes.length === 1) {
+      if (
+        allowedTypes.length === 1 &&
+        !NAMED_EXCHANGE_TYPES.has(allowedTypes[0])
+      ) {
         createRelationship({
           name: allowedTypes[0],
           type: allowedTypes[0],
@@ -542,7 +648,12 @@ export function ArchitectureCanvasInner({
       pos: { x: number; y: number },
       draggedType: string,
       diagramType?: string,
-    ): { id: string; absPosition: { x: number; y: number } } | null => {
+      excludeNodeId?: string,
+    ): {
+      id: string;
+      absPosition: { x: number; y: number };
+      size: { width: number; height: number };
+    } | null => {
       const nodesById = new Map(nodes.map((n) => [n.id, n]));
       const getAbs = (
         node: (typeof nodes)[number],
@@ -562,13 +673,34 @@ export function ArchitectureCanvasInner({
         return { x, y };
       };
 
+      const isDescendantOf = (
+        candidateId: string,
+        ancestorId: string,
+      ): boolean => {
+        let cur = nodesById.get(candidateId);
+        const seen = new Set<string>();
+        while (cur?.parentId && !seen.has(cur.parentId)) {
+          if (cur.parentId === ancestorId) return true;
+          seen.add(cur.parentId);
+          cur = nodesById.get(cur.parentId);
+        }
+        return false;
+      };
+
       const candidates: Array<{
         id: string;
         absPosition: { x: number; y: number };
+        size: { width: number; height: number };
         area: number;
       }> = [];
 
       for (const node of nodes) {
+        if (
+          excludeNodeId &&
+          (node.id === excludeNodeId || isDescendantOf(node.id, excludeNodeId))
+        ) {
+          continue;
+        }
         const elType = node.data?.elementType;
         if (!elType) continue;
 
@@ -580,23 +712,26 @@ export function ArchitectureCanvasInner({
           if (isActorType(elType)) continue;
         }
 
-        const parseDim = (val: unknown, fallback: number): number => {
-          if (typeof val === "number" && !Number.isNaN(val)) return val;
+        const parseDim = (val: unknown): number | undefined => {
+          if (typeof val === "number" && Number.isFinite(val) && val > 0)
+            return val;
           if (typeof val === "string") {
-            const parsed = parseInt(val, 10);
-            if (!Number.isNaN(parsed)) return parsed;
+            const parsed = parseFloat(val);
+            if (Number.isFinite(parsed) && parsed > 0) return parsed;
           }
-          return fallback;
+          return undefined;
         };
 
-        const width = parseDim(
-          node.style?.width ?? node.measured?.width ?? node.width,
-          160,
-        );
-        const height = parseDim(
-          node.style?.height ?? node.measured?.height ?? node.height,
-          60,
-        );
+        const width =
+          parseDim(node.width) ??
+          parseDim(node.style?.width) ??
+          parseDim(node.measured?.width) ??
+          160;
+        const height =
+          parseDim(node.height) ??
+          parseDim(node.style?.height) ??
+          parseDim(node.measured?.height) ??
+          60;
 
         const abs = getAbs(node);
         if (
@@ -608,6 +743,7 @@ export function ArchitectureCanvasInner({
           candidates.push({
             id: node.id,
             absPosition: abs,
+            size: { width, height },
             area: width * height,
           });
         }
@@ -615,7 +751,11 @@ export function ArchitectureCanvasInner({
 
       if (candidates.length === 0) return null;
       candidates.sort((a, b) => a.area - b.area);
-      return { id: candidates[0].id, absPosition: candidates[0].absPosition };
+      return {
+        id: candidates[0].id,
+        absPosition: candidates[0].absPosition,
+        size: candidates[0].size,
+      };
     },
     [],
   );
@@ -653,54 +793,97 @@ export function ArchitectureCanvasInner({
           return;
         }
 
-        pushHistory();
+        const preNodes = currentNodes;
+        const preEdges = useCanvasStore.getState().edges;
 
         const targetContainer = findContainerAtPosition(
           currentNodes,
           position,
           elementType,
           diagramType,
+          elementId,
         );
         const parentId = targetContainer?.id;
+        const defaultSize = getDefaultArchNodeSize(elementType);
         const nodePos = targetContainer
           ? {
-              x: Math.max(10, position.x - targetContainer.absPosition.x),
-              y: Math.max(10, position.y - targetContainer.absPosition.y),
+              x: Math.max(
+                10,
+                Math.min(
+                  position.x - targetContainer.absPosition.x,
+                  Math.max(
+                    10,
+                    targetContainer.size.width - defaultSize.width - 10,
+                  ),
+                ),
+              ),
+              y: Math.max(
+                28,
+                Math.min(
+                  position.y - targetContainer.absPosition.y,
+                  Math.max(
+                    28,
+                    targetContainer.size.height - defaultSize.height - 10,
+                  ),
+                ),
+              ),
             }
           : position;
 
-        const elementLayouts = nodesToArchLayouts(currentNodes);
+        const newNode: CanvasNode = {
+          id: elementId,
+          type: getNodeTypeForElementType(elementType),
+          position: nodePos,
+          width: defaultSize.width,
+          height: defaultSize.height,
+          parentId,
+          extent: parentId ? "parent" : undefined,
+          zIndex: parentId ? 1 : 0,
+          data: {
+            name,
+            elementId,
+            elementType,
+            modelId: String(modelId),
+            description: description ?? "",
+            status: status ?? "DRAFT",
+            parentId,
+          },
+        };
+
+        const nextLayouts = nodesToArchLayouts(
+          sortNodesParentsFirst([...currentNodes, newNode]),
+        );
+
         const savePlacement = () =>
           updateDiagramLayout.mutate(
             {
               id: String(diagramId),
-              elementLayouts: [
-                ...elementLayouts,
-                { position, elementId, size: { width: 160, height: 60 } },
-              ],
+              elementLayouts: nextLayouts,
             },
             {
               onSuccess: () => {
-                addNode({
-                  id: elementId,
-                  type: getNodeTypeForElementType(elementType),
-                  position: nodePos,
-                  parentId,
-                  extent: parentId ? "parent" : undefined,
-                  data: {
-                    name,
-                    elementId,
-                    elementType,
-                    modelId: String(modelId),
-                    description: description ?? "",
-                    status: status ?? "DRAFT",
-                    parentId,
-                  },
-                });
+                pushHistory(
+                  parentId
+                    ? {
+                        kind: "reparent-arch-element",
+                        elementId,
+                        name,
+                        description: description ?? "",
+                        prevParentId: null,
+                        nextParentId: parentId,
+                      }
+                    : { kind: "layout" },
+                  { nodes: preNodes, edges: preEdges },
+                );
+                addNode(newNode);
                 selectNode(elementId);
                 queryClient.invalidateQueries({
                   queryKey: getElementRelationsKey(elementId),
                 });
+                queryClient.invalidateQueries({
+                  queryKey: getDiagramByIdKey(String(diagramId)),
+                });
+                queryClient.invalidateQueries({ queryKey: ["workbench-data"] });
                 toast.success(
                   isFa
                     ? `«${name}» به دیاگرام اضافه شد`
@@ -758,26 +941,44 @@ export function ArchitectureCanvasInner({
     (elementType: string, position: { x: number; y: number }) => {
       if (!modelId || !diagramId) return;
 
-      pushHistory();
-
       const activeTab = useWorkbenchStore
         .getState()
         .tabs.find((t) => t.diagramId === diagramId);
       const diagramType = activeTab?.type ?? diagram.type;
 
       const elementTypeInfo = getElementTypeInfo(elementType);
-      const currentNodes = useCanvasStore.getState().nodes;
+      const preNodes = useCanvasStore.getState().nodes;
+      const preEdges = useCanvasStore.getState().edges;
       const targetContainer = findContainerAtPosition(
-        currentNodes,
+        preNodes,
         position,
         elementType,
         diagramType,
       );
       const parentId = targetContainer?.id;
+      const defaultSize = getDefaultArchNodeSize(elementType);
       const nodePos = targetContainer
         ? {
-            x: Math.max(10, position.x - targetContainer.absPosition.x),
-            y: Math.max(10, position.y - targetContainer.absPosition.y),
+            x: Math.max(
+              10,
+              Math.min(
+                position.x - targetContainer.absPosition.x,
+                Math.max(
+                  10,
+                  targetContainer.size.width - defaultSize.width - 10,
+                ),
+              ),
+            ),
+            y: Math.max(
+              28,
+              Math.min(
+                position.y - targetContainer.absPosition.y,
+                Math.max(
+                  28,
+                  targetContainer.size.height - defaultSize.height - 10,
+                ),
+              ),
+            ),
           }
         : position;
 
@@ -791,13 +992,29 @@ export function ArchitectureCanvasInner({
         },
         {
           onSuccess: ({ data: element }) => {
-            // Immediate optimistic-style node placement on canvas
-            addNode({
+            pushHistory(
+              {
+                kind: "create-arch-element",
+                elementId: element.id,
+                modelId: String(modelId),
+                elementType: element.type,
+                layer: elementTypeInfo.layer,
+                name: element.name,
+                description: element.description,
+                parentId: parentId ?? null,
+              },
+              { nodes: preNodes, edges: preEdges },
+            );
+
+            const newNode: CanvasNode = {
               id: element.id,
               type: getNodeTypeForElementType(element.type),
               position: nodePos,
+              width: defaultSize.width,
+              height: defaultSize.height,
               parentId,
               extent: parentId ? "parent" : undefined,
+              zIndex: parentId ? 1 : 0,
               data: {
                 name: element.name,
                 elementId: element.id,
@@ -807,29 +1024,30 @@ export function ArchitectureCanvasInner({
                 status: element.properties.status,
                 parentId: parentId ?? undefined,
               },
-            });
+            };
+
+            addNode(newNode);
             selectNode(element.id);
 
-            // Save layout in background
+            // Save layout in background (addNode already added the new node to store)
             const currentNodesAfter = useCanvasStore.getState().nodes;
             const elementLayouts = nodesToArchLayouts(currentNodesAfter);
 
             updateDiagramLayout.mutate(
               {
                 id: String(diagramId),
-                elementLayouts: [
-                  ...elementLayouts,
-                  {
-                    position,
-                    elementId: element.id,
-                    size: { width: 160, height: 60 },
-                  },
-                ],
+                elementLayouts,
               },
               {
                 onSuccess: () => {
                   queryClient.invalidateQueries({
                     queryKey: ["workbench-data"],
+                  });
+                  queryClient.invalidateQueries({
+                    queryKey: getElementsByModelIdKey(String(modelId)),
+                  });
+                  queryClient.invalidateQueries({
+                    queryKey: getDiagramByIdKey(String(diagramId)),
                   });
                 },
                 onError: ({ message }) => {
@@ -870,17 +1088,27 @@ export function ArchitectureCanvasInner({
       if (!canEdit) return;
       if (!reactFlowRef.current || !modelId || !diagramId) return;
 
-      const bounds = reactFlowRef.current.getBoundingClientRect();
-      const position = {
-        y: event.clientY - bounds.top - 30,
-        x: event.clientX - bounds.left - 80,
-      };
+      const flowPos = screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      });
 
       const explorerData = event.dataTransfer.getData(
         "application/explorer-element",
       );
       if (explorerData) {
-        handleExplorerDrop(explorerData, position);
+        const defaultSize = (() => {
+          try {
+            const parsed = JSON.parse(explorerData) as { elementType?: string };
+            return getDefaultArchNodeSize(parsed.elementType ?? "");
+          } catch {
+            return { width: 160, height: 60 };
+          }
+        })();
+        handleExplorerDrop(explorerData, {
+          x: flowPos.x - defaultSize.width / 2,
+          y: flowPos.y - defaultSize.height / 2,
+        });
         return;
       }
 
@@ -889,15 +1117,123 @@ export function ArchitectureCanvasInner({
       );
       if (!elementType) return;
 
-      handlePaletteDrop(elementType, position);
+      const defaultSize = getDefaultArchNodeSize(elementType);
+      handlePaletteDrop(elementType, {
+        x: flowPos.x - defaultSize.width / 2,
+        y: flowPos.y - defaultSize.height / 2,
+      });
     },
     [
       canEdit,
       reactFlowRef,
       modelId,
       diagramId,
+      screenToFlowPosition,
       handleExplorerDrop,
       handlePaletteDrop,
+    ],
+  );
+
+  const handleArchNodeDragStop: OnNodeDrag<CanvasNode> = useCallback(
+    (event, node, draggedNodes) => {
+      onNodeDragStop(event, node, draggedNodes);
+
+      if (!canEdit || !modelId || !diagramId) return;
+      if (node.parentId) return;
+
+      const activeTab = useWorkbenchStore
+        .getState()
+        .tabs.find((t) => t.diagramId === diagramId);
+      const diagramType = activeTab?.type ?? diagram.type;
+      if (isTreeBreakdownDiagram(diagramType)) return;
+
+      const currentNodes = useCanvasStore.getState().nodes;
+      const elType = String(node.data?.elementType ?? "");
+      const nodeW = node.width ?? node.measured?.width ?? 160;
+      const nodeH = node.height ?? node.measured?.height ?? 60;
+      const centerPos = {
+        x: node.position.x + nodeW / 2,
+        y: node.position.y + nodeH / 2,
+      };
+
+      const targetContainer = findContainerAtPosition(
+        currentNodes,
+        centerPos,
+        elType,
+        diagramType,
+        node.id,
+      );
+      if (!targetContainer) return;
+
+      const relPos = {
+        x: Math.max(
+          10,
+          Math.min(
+            node.position.x - targetContainer.absPosition.x,
+            Math.max(10, targetContainer.size.width - nodeW - 10),
+          ),
+        ),
+        y: Math.max(
+          28,
+          Math.min(
+            node.position.y - targetContainer.absPosition.y,
+            Math.max(28, targetContainer.size.height - nodeH - 10),
+          ),
+        ),
+      };
+
+      const store = useCanvasStore.getState();
+      store.annotateLastHistory({
+        kind: "reparent-arch-element",
+        elementId: node.id,
+        name: node.data.name,
+        description: node.data.description,
+        prevParentId: null,
+        nextParentId: targetContainer.id,
+      });
+      store.updateNode(node.id, {
+        parentId: targetContainer.id,
+        extent: "parent",
+        zIndex: 1,
+        position: relPos,
+        data: {
+          ...node.data,
+          parentId: targetContainer.id,
+        },
+      });
+      // Re-sort so parent precedes child
+      store.setNodes(useCanvasStore.getState().nodes);
+
+      updateElement.mutate(
+        {
+          id: node.id,
+          name: node.data.name,
+          description: node.data.description ?? "",
+          parentId: targetContainer.id,
+        },
+        {
+          onSuccess: () => {
+            notifyChange();
+          },
+          onError: ({ message }) => {
+            toast.error(
+              message ||
+                (isFa ? "خطا در دربرگیری عنصر" : "Error containing element"),
+            );
+          },
+        },
+      );
+    },
+    [
+      onNodeDragStop,
+      canEdit,
+      modelId,
+      diagramId,
+      diagram.type,
+      findContainerAtPosition,
+      updateElement,
+      notifyChange,
+      isFa,
     ],
   );
 
@@ -931,9 +1267,11 @@ export function ArchitectureCanvasInner({
       return;
     }
 
-    pushHistory();
+    const preNodes = currentNodes;
+    const preEdges = useCanvasStore.getState().edges;
 
     const position = cascadePosition(currentNodes.length);
+    const defaultSize = getDefaultArchNodeSize(insertRequest.elementType);
     const existingLayouts = nodesToArchLayouts(currentNodes);
 
     updateDiagramLayout.mutate(
@@ -944,16 +1282,19 @@ export function ArchitectureCanvasInner({
           {
             position,
             elementId: insertRequest.elementId,
-            size: { width: 160, height: 60 },
+            size: defaultSize,
           },
         ],
       },
       {
         onSuccess: () => {
+          pushHistory({ kind: "layout" }, { nodes: preNodes, edges: preEdges });
           addNode({
             id: insertRequest.elementId,
             type: getNodeTypeForElementType(insertRequest.elementType),
             position,
+            width: defaultSize.width,
+            height: defaultSize.height,
             data: {
               name: insertRequest.name,
               elementId: insertRequest.elementId,
@@ -967,6 +1308,10 @@ export function ArchitectureCanvasInner({
           queryClient.invalidateQueries({
             queryKey: getElementRelationsKey(insertRequest.elementId),
           });
+          queryClient.invalidateQueries({
+            queryKey: getDiagramByIdKey(String(diagramId)),
+          });
+          queryClient.invalidateQueries({ queryKey: ["workbench-data"] });
         },
         onError: ({ message }) =>
           toast.error(
@@ -1025,7 +1370,8 @@ export function ArchitectureCanvasInner({
             onNodesChange={onNodesChange}
             onConnect={canEdit ? handleConnect : undefined}
             onEdgesChange={onEdgesChange}
-            onNodeDragStop={canEdit ? onNodeDragStop : undefined}
+            onNodeDragStart={canEdit ? onNodeDragStart : undefined}
+            onNodeDragStop={canEdit ? handleArchNodeDragStop : undefined}
             nodesDraggable={canEdit}
             nodesConnectable={canEdit}
             fitViewOptions={{ padding: 0.15 }}

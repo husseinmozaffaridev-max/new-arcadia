@@ -92,10 +92,9 @@ function ArchitectureNodeComponent({
 
   return (
     <div
-      draggable={canEdit}
-      onDragStart={canEdit ? handleDragStart : undefined}
       className={cn(
-        "relative flex items-center justify-center min-w-35 min-h-13 px-3 py-2",
+        "relative flex h-full w-full justify-center min-w-35 min-h-13 px-3 py-2",
+        isEllipse ? "items-center" : "items-start pt-2.5",
         "border-2 text-[11px] font-medium leading-tight text-center select-none",
         "transition-shadow duration-150",
         canEdit && "cursor-grab active:cursor-grabbing",
@@ -122,6 +121,8 @@ function ArchitectureNodeComponent({
 
       <div
         className={cn("line-clamp-2 wrap-break-word", canEdit && "cursor-text")}
+        draggable={canEdit}
+        onDragStart={canEdit ? handleDragStart : undefined}
         onDoubleClick={canEdit ? handleDoubleClickName : undefined}
       >
         {isEditingName ? (

@@ -16,11 +16,23 @@ import {
   type CanvasNode,
   useCanvasStore,
 } from "../stores/canvas";
-import { useWorkbenchStore } from "../stores/workbench";
+import { useCanEditActiveLayer, useWorkbenchStore } from "../stores/workbench";
 import type { RelationshipTypeValue } from "../types/relationship";
+import { useCanvasHistorySync } from "./use-canvas-history";
 import { useRemoveElementSync } from "./use-remove-element";
 import { useRemoveRelationshipSync } from "./use-remove-relationship";
 import { useSaveManager } from "./use-save-manager";
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable
+  );
+}
 
 export type UseCanvasBehaviourProps = {
   onConfirm: (
@@ -38,6 +50,11 @@ export type UseCanvasBehaviourProps = {
 export function useCanvasBehaviour({ onConfirm }: UseCanvasBehaviourProps) {
   const reactFlowRef = useRef<HTMLDivElement>(null);
   const { notifyChange } = useSaveManager();
+  const canEdit = useCanEditActiveLayer();
+  const dragStartPositionsRef = useRef<Map<string, { x: number; y: number }>>(
+    new Map(),
+  );
+  const resizingNodesRef = useRef<Set<string>>(new Set());
 
   const {
     nodes,
@@ -47,8 +64,6 @@ export function useCanvasBehaviour({ onConfirm }: UseCanvasBehaviourProps) {
     selectEdge,
     selectNode,
     pushHistory,
-    redo,
-    undo,
     addNode,
     diagramId,
     modelId,
@@ -63,6 +78,7 @@ export function useCanvasBehaviour({ onConfirm }: UseCanvasBehaviourProps) {
     clearInsertRequest,
   } = useCanvasStore();
 
+  const { undo, redo } = useCanvasHistorySync();
   const { removeElement, removeElementFromDiagram, deleteElementFromModel } =
     useRemoveElementSync();
   const { removeRelationship } = useRemoveRelationshipSync();
@@ -83,17 +99,32 @@ export function useCanvasBehaviour({ onConfirm }: UseCanvasBehaviourProps) {
   const onNodesChange: OnNodesChange = useCallback(
     (changes) => {
       const currentNodes = useCanvasStore.getState().nodes;
+
+      // Capture pre-resize snapshot on the first resize frame for each node
+      for (const change of changes) {
+        if (change.type === "dimensions") {
+          const resizing = (change as { resizing?: boolean }).resizing;
+          if (resizing === true && !resizingNodesRef.current.has(change.id)) {
+            resizingNodesRef.current.add(change.id);
+            pushHistory({ kind: "layout" });
+          } else if (resizing === false) {
+            resizingNodesRef.current.delete(change.id);
+          }
+        }
+      }
+
       setNodes(applyNodeChanges(changes, currentNodes) as CanvasNode[]);
 
-      const hasDimensionChange = changes.some(
+      const hasResizeFinish = changes.some(
         (c) =>
-          c.type === "dimensions" && !(c as { resizing?: boolean }).resizing,
+          c.type === "dimensions" &&
+          (c as { resizing?: boolean }).resizing === false,
       );
-      if (hasDimensionChange) {
+      if (hasResizeFinish) {
         notifyChange();
       }
     },
-    [setNodes, notifyChange],
+    [setNodes, notifyChange, pushHistory],
   );
 
   const onEdgesChange: OnEdgesChange = useCallback(
@@ -119,13 +150,28 @@ export function useCanvasBehaviour({ onConfirm }: UseCanvasBehaviourProps) {
     [selectEdge],
   );
 
+  const onNodeDragStart: OnNodeDrag<CanvasNode> = useCallback(
+    (_, node) => {
+      dragStartPositionsRef.current.set(node.id, { ...node.position });
+      pushHistory({ kind: "layout" });
+    },
+    [pushHistory],
+  );
+
   const onNodeDragStop: OnNodeDrag<CanvasNode> = useCallback(
     (_, node) => {
-      pushHistory();
-      updateNodePosition(node.id, node.position);
-      notifyChange();
+      const startPos = dragStartPositionsRef.current.get(node.id);
+      dragStartPositionsRef.current.delete(node.id);
+      const moved =
+        !startPos ||
+        Math.abs(startPos.x - node.position.x) > 0.5 ||
+        Math.abs(startPos.y - node.position.y) > 0.5;
+      if (moved) {
+        updateNodePosition(node.id, node.position);
+        notifyChange();
+      }
     },
-    [updateNodePosition, pushHistory, notifyChange],
+    [updateNodePosition, notifyChange],
   );
 
   const handleDragOver: DragEventHandler<HTMLDivElement> = useCallback(
@@ -147,23 +193,25 @@ export function useCanvasBehaviour({ onConfirm }: UseCanvasBehaviourProps) {
   // Keyboard shortcuts: undo / redo / delete
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "z" && !e.shiftKey) {
+      if (!canEdit || isEditableTarget(e.target)) return;
+
+      const isZ = e.code === "KeyZ" || e.key.toLowerCase() === "z";
+      const isY = e.code === "KeyY" || e.key.toLowerCase() === "y";
+
+      if ((e.ctrlKey || e.metaKey) && isZ && !e.shiftKey) {
         e.preventDefault();
         undo();
         return;
       }
       if (
-        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "z") ||
-        ((e.ctrlKey || e.metaKey) && e.key === "y")
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && isZ) ||
+        ((e.ctrlKey || e.metaKey) && isY)
       ) {
         e.preventDefault();
         redo();
         return;
       }
-      if (
-        (e.key === "Delete" || e.key === "Backspace") &&
-        e.target === document.body
-      ) {
+      if (e.key === "Delete" || e.key === "Backspace") {
         if (selectedNodeId) {
           if (e.shiftKey || e.ctrlKey || e.metaKey) {
             deleteElementFromModel(selectedNodeId);
@@ -178,6 +226,7 @@ export function useCanvasBehaviour({ onConfirm }: UseCanvasBehaviourProps) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    canEdit,
     removeElementFromDiagram,
     deleteElementFromModel,
     removeRelationship,
@@ -207,6 +256,7 @@ export function useCanvasBehaviour({ onConfirm }: UseCanvasBehaviourProps) {
     onEdgesChange,
     onNodeClick,
     onEdgeClick,
+    onNodeDragStart,
     onNodeDragStop,
     handleDragOver,
     handleConfirm,

@@ -89,7 +89,7 @@ function EntityNodeComponent({ data, selected }: NodeProps<EntityNodeType>) {
   return (
     <div
       className={cn(
-        "relative flex min-w-32 flex-col items-center gap-1.5 rounded-md border-2 bg-background px-3 py-2.5 select-none",
+        "relative flex h-full w-full min-w-32 flex-col items-center justify-center gap-1.5 rounded-md border-2 bg-background px-3 py-2.5 select-none",
         selected && "shadow-[0_0_0_2px_hsl(var(--primary))]",
         data.status === "DEPRECATED" && "opacity-60",
       )}
