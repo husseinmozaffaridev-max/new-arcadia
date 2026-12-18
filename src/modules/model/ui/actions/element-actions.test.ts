@@ -32,7 +32,9 @@ describe("canPlaceElementOnDiagram", () => {
     expect(canPlaceElementOnDiagram("OperationalEntity", "OAS")).toBe(true);
     expect(canPlaceElementOnDiagram("OperationalActor", "OAS")).toBe(true);
     expect(canPlaceElementOnDiagram("OperationalActivity", "OAS")).toBe(true);
-    expect(canPlaceElementOnDiagram("OperationalCapability", "OAS")).toBe(false);
+    expect(canPlaceElementOnDiagram("OperationalCapability", "OAS")).toBe(
+      false,
+    );
 
     expect(canPlaceElementOnDiagram("System", "SS")).toBe(true);
     expect(canPlaceElementOnDiagram("SystemActor", "SS")).toBe(true);
@@ -78,7 +80,9 @@ describe("getElementPlacementError", () => {
       "fa",
     );
 
-    expect(message).toContain("افزودن «Render Video» به دیاگرام SDFB مجاز نیست.");
+    expect(message).toContain(
+      "افزودن «Render Video» به دیاگرام SDFB مجاز نیست.",
+    );
     expect(message).toContain("SystemFunction");
   });
 });
@@ -124,11 +128,13 @@ describe("getNewElementActions", () => {
 });
 
 describe("canNestOnDiagram", () => {
-  it("strictly prohibits any breakdown or decomposition on OAB", () => {
-    // Entities cannot be decomposed on OAB (breakdown belongs to OEB)
+  it("shows entity containment in OAB and models activity allocation separately", () => {
     expect(
       canNestOnDiagram("OperationalEntity", "OperationalEntity", "OAB"),
-    ).toBe(false);
+    ).toBe(true);
+    expect(
+      canNestOnDiagram("OperationalActor", "OperationalEntity", "OAB"),
+    ).toBe(true);
     // Activities cannot be decomposed on OAB (breakdown belongs to OABD)
     expect(
       canNestOnDiagram("OperationalActivity", "OperationalActivity", "OAB"),
@@ -142,7 +148,7 @@ describe("canNestOnDiagram", () => {
     ).toBe(false);
   });
 
-  it("permits entity breakdown only on OEB/OEBD and activity breakdown only on OABD", () => {
+  it("permits entity breakdown in OEB/OEBD and activity breakdown in OABD", () => {
     expect(
       canNestOnDiagram("OperationalEntity", "OperationalEntity", "OEB"),
     ).toBe(true);

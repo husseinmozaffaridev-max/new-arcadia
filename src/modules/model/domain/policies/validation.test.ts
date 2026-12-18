@@ -749,3 +749,67 @@ describe("ValidationPolicy", () => {
     });
   });
 });
+
+describe("Architecture Blank model validation", () => {
+  it("warns for a system actor and capability without a compatible OA realization", () => {
+    const issues = validate({
+      elements: [
+        element({ id: "passenger", name: "Passenger", type: "SystemActor" }),
+        element({
+          id: "capability",
+          name: "Watch Video",
+          type: "SystemCapability",
+        }),
+        element({
+          id: "oa-passenger",
+          name: "Passenger",
+          layer: "OA",
+          type: "OperationalActor",
+        }),
+      ],
+      traceLinks: [
+        trace({
+          sourceLayer: "SA",
+          targetLayer: "OA",
+          sourceElementId: "passenger",
+          targetElementId: "oa-passenger",
+        }),
+        trace({
+          sourceLayer: "SA",
+          targetLayer: "OA",
+          sourceElementId: "capability",
+          targetElementId: "oa-passenger",
+        }),
+      ],
+    });
+    expect(
+      issues.filter(
+        (issue) => issue.rule === "missing-operational-realization",
+      ),
+    ).toEqual([
+      expect.objectContaining({ severity: "warning", elementId: "capability" }),
+    ]);
+  });
+
+  it("reports an orphaned port and permits component ports owned by actors", () => {
+    const issues = validate({
+      elements: [
+        element({ id: "actor", type: "SystemActor" }),
+        element({
+          id: "actor-port",
+          type: "SystemComponentPort",
+          parentId: "actor",
+        }),
+        element({ id: "function-port", type: "SystemFunctionOutputPort" }),
+      ],
+    });
+    expect(
+      issues.filter((issue) => issue.rule === "invalid-port-owner"),
+    ).toEqual([
+      expect.objectContaining({
+        severity: "error",
+        elementId: "function-port",
+      }),
+    ]);
+  });
+});

@@ -1,6 +1,6 @@
 # Capella reference audit: In-Flight Entertainment System
 
-Reference files: `E:\Software\Capella\samples\In-Flight Entertainment System-1\In-Flight Entertainment System.capella` and `.aird` (Capella 7.1.0 sample). This inventory is for implementing editable model behavior; it is not application data or a static viewer.
+Reference files: `D:\Software\Capella\samples\In-Flight Entertainment System-1\In-Flight Entertainment System.capella` and `.aird` (Capella 7.1.0 sample). This inventory is for implementing editable model behavior; it is not application data or a static viewer.
 
 ## Representations in the sample
 
@@ -29,12 +29,12 @@ An existing communication mean may also be projected into an OCB view (as descri
 
 | Relationship | Instances | Endpoints in the sample | Current editor status |
 | --- | ---: | --- | --- |
-| FunctionalExchange | 272 | 23 activity→activity; 249 FunctionOutputPort→FunctionInputPort | Direct function/activity links are editable; direction-specific ports still need first-class support. |
-| ComponentExchange | 23 | ComponentPort→ComponentPort | Direct component links are editable; component ports still need first-class support. |
+| FunctionalExchange | 272 | 23 activity→activity; 249 FunctionOutputPort→FunctionInputPort | OAB creates activity interactions. SAB, LAB, and PAB create exchanges from output to input ports. |
+| ComponentExchange | 23 | ComponentPort→ComponentPort | Architecture Blank creates exchanges between owned component ports. |
 | CommunicationMean | 2 | Entity (`Crew`)→Entity (`Aircraft`) and Actor (`Ground Operator`)→Entity (`Aircraft`) | Editable type and OA rule added. |
-| PhysicalLink | 21 | physical ports/links | Editable physical-node link is simplified. |
-| PartDeploymentLink | 22 | part deployment | Editable deployment link is simplified. |
+| PhysicalLink | 21 | physical ports/links | Architecture Blank creates links between owned physical ports. |
+| PartDeploymentLink | 22 | part deployment | PAB stores deployment links and displays hosted components or nodes inside their host. The view currently uses one node per model element. |
 
 The sample also contains functional chain descriptions, mode/state-machine diagrams, physical path descriptions, multiple scenario kinds, and class diagrams. These are separate semantic editors and must be implemented or adapted before claiming full Capella parity. An architecture canvas that merely displays their labels would not meet the requirement.
 
-Additional `.capella` semantic counts that are still **not** represented as first-class editable relations in the current frontend include: 179 `ComponentFunctionalAllocation`, 143 `FunctionRealization`, 142 `FunctionalExchangeRealization`, 69 `PortAllocation`, 65 `AbstractFunctionAbstractCapabilityInvolvement`, 58 `CapabilityRealizationInvolvement`, 33 `CapabilityInvolvement`, 33 `ComponentRealization`, 31 `FunctionalChainAbstractCapabilityInvolvement`, 26 `ComponentExchangeFunctionalExchangeAllocation`, 23 `CapabilityRealization`, 15 `MissionInvolvement`, 12 `SequenceLink`, and 7 `ScenarioRealization`. These are not interchangeable with generic canvas edges. The current editable `Allocation`, `InvolvementLink`, and `Realization` are simplifications of several of these Capella concepts, so full relationship parity remains open.
+Additional `.capella` semantic counts that are still **not** represented as first-class editable relations in the current frontend include: 179 `ComponentFunctionalAllocation`, 143 `FunctionRealization`, 142 `FunctionalExchangeRealization`, 65 `AbstractFunctionAbstractCapabilityInvolvement`, 58 `CapabilityRealizationInvolvement`, 33 `CapabilityInvolvement`, 33 `ComponentRealization`, 31 `FunctionalChainAbstractCapabilityInvolvement`, 26 `ComponentExchangeFunctionalExchangeAllocation`, 23 `CapabilityRealization`, 15 `MissionInvolvement`, 12 `SequenceLink`, and 7 `ScenarioRealization`. The editor now supports function-to-component port allocation and component-to-physical port allocation. The current editable `Allocation`, `InvolvementLink`, and `Realization` are simplifications of several of these Capella concepts, so full relationship parity remains open.

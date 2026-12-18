@@ -1,5 +1,7 @@
 "use server";
 
+import { updateTag } from "next/cache";
+
 import { withAuth } from "@/modules/auth/presentation/with-auth";
 import { RemoveRelationshipUseCase } from "../../application/use-cases/remove-relationship";
 import { relationshipRepository } from "../../infrastructure/persistence/drizzle/repositories";
@@ -31,6 +33,7 @@ export const removeRelationship = withAuth(
       context: { token },
     });
 
+    updateTag(`get-relationships-by-model-id-${payload.modelId}`);
     return response;
   },
 );

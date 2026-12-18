@@ -1,5 +1,7 @@
 "use server";
 
+import { updateTag } from "next/cache";
+
 import { withAuth } from "@/modules/auth/presentation/with-auth";
 import {
   type UpdateDiagramLayoutResponse,
@@ -26,6 +28,8 @@ export const updateDiagramLayout = withAuth(
       context: { token },
     });
 
+    updateTag(`get-diagram-by-id-${response.id}`);
+    updateTag(`get-diagrams-by-model-id-${response.modelId}`);
     return response;
   },
 );

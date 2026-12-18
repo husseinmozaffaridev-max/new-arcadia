@@ -1,3 +1,5 @@
+import { canOwnArchitecturePort } from "../../domain/relationships/rules";
+import { ElementType } from "../../domain/value-objects/element-type";
 import { DIAGRAM_TYPES, DIAGRAMS_BY_LAYER } from "../constants/diagram";
 import type { DiagramTypeInfo, DiagramTypeValue } from "../types/diagram";
 import type { LayerValue } from "../types/layer";
@@ -69,6 +71,8 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
       "OperationalEntity",
       "OperationalActor",
       "OperationalActivity",
+      "OperationalRole",
+      "OperationalProcess",
     ],
     relationshipTypes: [
       "CommunicationMean",
@@ -146,20 +150,12 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
   },
   CCB: {
     // Contextual Capability: single capability black-box view
-    elementTypes: [
-      "SystemCapability",
-      "SystemActor",
-      "System",
-    ],
+    elementTypes: ["SystemCapability", "SystemActor", "System"],
     relationshipTypes: ["InvolvementLink"],
   },
   CMB: {
     // Contextual Mission: single mission black-box view
-    elementTypes: [
-      "SystemMission",
-      "SystemActor",
-      "System",
-    ],
+    elementTypes: ["SystemMission", "SystemActor", "System"],
     relationshipTypes: ["InvolvementLink"],
   },
   CSA: {
@@ -167,11 +163,24 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
     relationshipTypes: ["ComponentExchange"],
   },
   SAB: {
-    elementTypes: ["System", "SystemActor", "SystemFunction", "FunctionPort"],
+    elementTypes: [
+      "System",
+      "SystemActor",
+      "SystemFunction",
+      "SystemFunctionInputPort",
+      "SystemFunctionOutputPort",
+      "SystemComponentPort",
+      "SystemLinkPort",
+      "SystemInterface",
+    ],
     relationshipTypes: [
       "ComponentExchange",
       "FunctionalExchange",
       "Allocation",
+      "PortAllocation",
+      "RequiredInterface",
+      "ProvidedInterface",
+      "PhysicalLink",
     ],
   },
   SDFB: {
@@ -209,12 +218,18 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
       "LogicalComponent",
       "LogicalActor",
       "LogicalFunction",
-      "FunctionPort",
+      "LogicalFunctionInputPort",
+      "LogicalFunctionOutputPort",
+      "LogicalComponentPort",
+      "LogicalLinkPort",
+      "LogicalInterface",
     ],
     relationshipTypes: [
       "ComponentExchange",
       "FunctionalExchange",
       "Allocation",
+      "PortAllocation",
+      "PhysicalLink",
       "ProvidedInterface",
       "RequiredInterface",
     ],
@@ -254,7 +269,11 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
       "PhysicalNode",
       "PhysicalActor",
       "PhysicalFunction",
-      "FunctionPort",
+      "PhysicalFunctionInputPort",
+      "PhysicalFunctionOutputPort",
+      "PhysicalComponentPort",
+      "PhysicalLinkPort",
+      "PhysicalInterface",
     ],
     relationshipTypes: [
       "ComponentExchange",
@@ -262,6 +281,9 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
       "PhysicalLink",
       "DeploymentLink",
       "Allocation",
+      "PortAllocation",
+      "RequiredInterface",
+      "ProvidedInterface",
     ],
   },
   PDFB: {
@@ -496,32 +518,49 @@ export function getConnectionFailureMessage(
  * according to Arcadia / Capella methodology.
  *
  * Rules:
- * - Actors cannot contain children. In OEBD/OEB, an operational actor may be
- *   contained by an operational entity (Crew contains Cabin Crew in the sample).
- * - OAB (Operational Architecture Blank): Flat canvas — NO structural breakdown (ساختار شکست)
- *   and NO decomposition (تجزیه) of any element (entities, actors, activities).
- *   Allocation of activities to entities/actors is modeled via Allocation relationship links.
+ * - An operational actor may be contained by an operational entity.
+ * - Architecture ports belong to compatible function, component, actor or node owners.
+ * - OAB displays entity containment and operational allocations.
  * - Breakdown diagrams (OEB/OEBD, LCB, PCB): Entities/Components decompose into sub-entities/components.
  * - Function Breakdown diagrams (OABD, SFBD, LFBD, PFBD): Functions decompose into sub-functions.
  * - Architecture Blank diagrams (SAB, LAB, PAB): Components decompose into sub-components,
  *   and functions are allocated inside components. Functions do NOT decompose into sub-functions.
  * - Dataflow and Capability diagrams: Flat (no nesting).
  */
+export function isArchitectureBlank(diagramType?: string): boolean {
+  return (
+    diagramType === "OAB" ||
+    diagramType === "SAB" ||
+    diagramType === "LAB" ||
+    diagramType === "PAB"
+  );
+}
+
 export function canNestOnDiagram(
   childType: string,
   parentType: string,
   diagramType: string,
 ): boolean {
+  const child = ElementType.tryFrom(childType);
+  const parent = ElementType.tryFrom(parentType);
+  if (child?.isPort()) {
+    return Boolean(
+      parent &&
+        isArchitectureBlank(diagramType) &&
+        canOwnArchitecturePort(child.value, parent.value),
+    );
+  }
+  if (parent?.isPort()) return false;
   if (parentType.endsWith("Actor")) {
     return false;
   }
 
   // ─── OA ───
-  // In OAB, no structural breakdown or decomposition occurs (no nesting).
-  if (diagramType === "OAB") {
-    return false;
-  }
-  if (diagramType === "OEB" || diagramType === "OEBD") {
+  if (
+    diagramType === "OAB" ||
+    diagramType === "OEB" ||
+    diagramType === "OEBD"
+  ) {
     return (
       (childType === "OperationalEntity" || childType === "OperationalActor") &&
       parentType === "OperationalEntity"
@@ -568,9 +607,7 @@ export function canNestOnDiagram(
   // ─── PA ───
   if (diagramType === "PAB") {
     if (childType === "PhysicalComponent" || childType === "PhysicalNode") {
-      return (
-        parentType === "PhysicalComponent" || parentType === "PhysicalNode"
-      );
+      return childType === parentType;
     }
     if (childType === "PhysicalFunction") {
       return (

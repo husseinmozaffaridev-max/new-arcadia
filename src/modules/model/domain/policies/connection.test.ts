@@ -326,3 +326,37 @@ describe("ConnectionPolicy.resolveTransitionType", () => {
     ).toBeNull();
   });
 });
+
+describe("Capella Architecture Blank port connections", () => {
+  it.each(["System", "Logical", "Physical"])(
+    "enforces function port flow direction in %s",
+    (layer) => {
+      const source = `${layer}FunctionOutputPort`;
+      const target = `${layer}FunctionInputPort`;
+      expect(connect(source, target, "FunctionalExchange")).toBe(true);
+      expect(connect(target, source, "FunctionalExchange")).toBe(false);
+      expect(connect(source, source, "FunctionalExchange")).toBe(false);
+      expect(connect(source, `${layer}ComponentPort`, "PortAllocation")).toBe(
+        true,
+      );
+      expect(
+        connect(`${layer}ComponentPort`, `${layer}LinkPort`, "PortAllocation"),
+      ).toBe(true);
+    },
+  );
+
+  it("uses physical ports for typed links and an Interface for the contract", () => {
+    expect(
+      connect("PhysicalLinkPort", "PhysicalLinkPort", "PhysicalLink"),
+    ).toBe(true);
+    expect(
+      connect("PhysicalComponentPort", "PhysicalLinkPort", "PhysicalLink"),
+    ).toBe(false);
+    expect(
+      connect("LogicalComponentPort", "LogicalInterface", "ProvidedInterface"),
+    ).toBe(true);
+    expect(
+      connect("LogicalInterface", "LogicalComponentPort", "RequiredInterface"),
+    ).toBe(false);
+  });
+});

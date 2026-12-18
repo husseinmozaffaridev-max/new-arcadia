@@ -9,7 +9,8 @@ type OAElementValue =
   | "OperationalActor"
   | "OperationalActivity"
   | "OperationalCapability"
-  | "OperationalProcess";
+  | "OperationalProcess"
+  | "OperationalRole";
 
 type SAElementValue =
   | "System"
@@ -17,6 +18,11 @@ type SAElementValue =
   | "SystemMission"
   | "SystemFunction"
   | "SystemCapability"
+  | "SystemFunctionInputPort"
+  | "SystemFunctionOutputPort"
+  | "SystemComponentPort"
+  | "SystemLinkPort"
+  | "SystemInterface"
   | "SystemComponent"
   | "FunctionPort";
 
@@ -24,13 +30,23 @@ type LAElementValue =
   | "LogicalComponent"
   | "LogicalActor"
   | "LogicalFunction"
-  | "LogicalCapability";
+  | "LogicalCapability"
+  | "LogicalFunctionInputPort"
+  | "LogicalFunctionOutputPort"
+  | "LogicalComponentPort"
+  | "LogicalLinkPort"
+  | "LogicalInterface";
 
 type PAElementValue =
   | "PhysicalComponent"
   | "PhysicalNode"
   | "PhysicalFunction"
-  | "PhysicalActor";
+  | "PhysicalActor"
+  | "PhysicalFunctionInputPort"
+  | "PhysicalFunctionOutputPort"
+  | "PhysicalComponentPort"
+  | "PhysicalLinkPort"
+  | "PhysicalInterface";
 
 type EPBSElementValue =
   | "EPBSArchitecture"
@@ -57,6 +73,7 @@ export type ElementTypeCategory =
   | "capability"
   | "process"
   | "port"
+  | "interface"
   | "node"
   | "configuration-item"
   | "architecture";
@@ -69,6 +86,36 @@ interface ElementTypeMeta {
 }
 
 const META: Record<ElementTypeValue, ElementTypeMeta> = {
+  SystemInterface: {
+    label: "Interface",
+    labelFa: "رابط",
+    layer: Layer.SA,
+    category: "interface",
+  },
+  SystemLinkPort: {
+    label: "Physical Port",
+    labelFa: "پورت فیزیکی",
+    layer: Layer.SA,
+    category: "port",
+  },
+  SystemComponentPort: {
+    label: "Component Port",
+    labelFa: "پورت مؤلفه",
+    layer: Layer.SA,
+    category: "port",
+  },
+  SystemFunctionOutputPort: {
+    label: "Function Output Port",
+    labelFa: "پورت خروجی تابع",
+    layer: Layer.SA,
+    category: "port",
+  },
+  SystemFunctionInputPort: {
+    label: "Function Input Port",
+    labelFa: "پورت ورودی تابع",
+    layer: Layer.SA,
+    category: "port",
+  },
   // OA
   Mission: {
     label: "Mission",
@@ -99,6 +146,12 @@ const META: Record<ElementTypeValue, ElementTypeMeta> = {
     labelFa: "قابلیت عملیاتی",
     layer: Layer.OA,
     category: "capability",
+  },
+  OperationalRole: {
+    label: "Operational Role",
+    labelFa: "نقش عملیاتی",
+    layer: Layer.OA,
+    category: "entity",
   },
   OperationalProcess: {
     label: "Operational Process",
@@ -149,6 +202,36 @@ const META: Record<ElementTypeValue, ElementTypeMeta> = {
     layer: Layer.SA,
     category: "port",
   },
+  LogicalInterface: {
+    label: "Interface",
+    labelFa: "رابط",
+    layer: Layer.LA,
+    category: "interface",
+  },
+  LogicalLinkPort: {
+    label: "Physical Port",
+    labelFa: "پورت فیزیکی",
+    layer: Layer.LA,
+    category: "port",
+  },
+  LogicalComponentPort: {
+    label: "Component Port",
+    labelFa: "پورت مؤلفه",
+    layer: Layer.LA,
+    category: "port",
+  },
+  LogicalFunctionOutputPort: {
+    label: "Function Output Port",
+    labelFa: "پورت خروجی تابع",
+    layer: Layer.LA,
+    category: "port",
+  },
+  LogicalFunctionInputPort: {
+    label: "Function Input Port",
+    labelFa: "پورت ورودی تابع",
+    layer: Layer.LA,
+    category: "port",
+  },
   // LA
   LogicalComponent: {
     label: "Logical Component",
@@ -173,6 +256,36 @@ const META: Record<ElementTypeValue, ElementTypeMeta> = {
     labelFa: "تحقق قابلیت منطقی",
     layer: Layer.LA,
     category: "capability",
+  },
+  PhysicalInterface: {
+    label: "Interface",
+    labelFa: "رابط",
+    layer: Layer.PA,
+    category: "interface",
+  },
+  PhysicalLinkPort: {
+    label: "Physical Port",
+    labelFa: "پورت فیزیکی",
+    layer: Layer.PA,
+    category: "port",
+  },
+  PhysicalComponentPort: {
+    label: "Component Port",
+    labelFa: "پورت مؤلفه",
+    layer: Layer.PA,
+    category: "port",
+  },
+  PhysicalFunctionOutputPort: {
+    label: "Function Output Port",
+    labelFa: "پورت خروجی تابع",
+    layer: Layer.PA,
+    category: "port",
+  },
+  PhysicalFunctionInputPort: {
+    label: "Function Input Port",
+    labelFa: "پورت ورودی تابع",
+    layer: Layer.PA,
+    category: "port",
   },
   // PA
   PhysicalComponent: {

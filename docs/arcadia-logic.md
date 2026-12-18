@@ -33,9 +33,9 @@ $$\text{مأموریت (Mission)} \xrightarrow{\text{نیاز دارد به}} \t
 1. **OEBD / OEB (Operational Entity Breakdown Diagram):** نمودار شکست درختی موجودیت‌ها و ساختار سازمانی.
 2. **OCB / OCD (Operational Capability Blank / Description):** تعریف قابلیت‌ها و پیوند مشارکت (InvolvementLink) با موجودیت‌ها، بازیگران و مأموریت‌ها.
 3. **OABD (Operational Activity Breakdown Diagram):** ساختار شکست درختی فعالیت‌ها به زیرفعالیت‌ها.
-4. **OAIB (Operational Activity Interaction Blank):** تعریف تعاملات و تبادلات تعاملی (OperationalExchange) بین فعالیت‌ها.
+4. **OAIB (Operational Activity Interaction Blank):** تعریف Interaction بین فعالیت‌ها. Capella این تعامل را با نوع معنایی `FunctionalExchange` ثبت می‌کند.
 5. **OAS / OPD (Operational Activity Scenario / Operational Process Description):** سناریوهای زمانی یا زنجیره فرآیندی برای یک قابلیت خاص.
-6. **OAB (Operational Architecture Blank):** معماری جامع عملیاتی؛ نمایش کلیه موجودیت‌ها، بازیگران، تخصیص فعالیت‌ها به موجودیت‌ها/اکتورها (Allocation)، و تبادلات تعاملی میان آن‌ها (OperationalExchange / Communication Mean). بدون شکست ساختاری درون OAB.
+6. **OAB (Operational Architecture Blank):** معماری جامع عملیاتی؛ نمایش کلیه موجودیت‌ها، بازیگران، تخصیص فعالیت‌ها به موجودیت‌ها/اکتورها (Allocation)، و رسانهٔ ارتباطی بین موجودیت‌ها یا بازیگران (Communication Mean) و Interaction بین فعالیت‌ها. تخصیص مسئولیت با دربرگیری فعالیت قابل نمایش است.
 
 ---
 
@@ -59,7 +59,7 @@ $$\text{مأموریت (Mission)} \xrightarrow{\text{نیاز دارد به}} \t
 2. **MCB / SCD (Mission Capabilities Blank / System Capability Description):** مأموریت‌ها و قابلیت‌های سطح بالای سیستم و مشارکت کنشگران.
 3. **SFB / SFBD (System Function Breakdown):** ساختار شکست درختی عملکردهای سیستم.
 4. **SDFB (System Data Flow Blank):** جریان داده و تبادلات عملکردی بین توابع سیستم مستقل از ساختار فیزیکی.
-5. **SAB (System Architecture Blank):** معماری جامع سیستم؛ سیستم، اکتورها، تخصیص توابع و تبادلات (SystemExchange, ComponentExchange, FunctionalExchange, Allocation).
+5. **SAB (System Architecture Blank):** معماری جامع سیستم؛ سیستم، اکتورها، تخصیص توابع و ComponentExchange بین پورت‌های مؤلفه و FunctionalExchange از پورت خروجی به پورت ورودی. نمایش توابع داخل سیستم یا بازیگر از Allocation خوانده می‌شود.
 6. **FS / ES / SS (Functional / Exchange Scenario):** توالی زمانی اجرای عملکردها در یک سناریوی خاص.
 7. **FCD (Functional Chain Description):** توصیف مسیر زنجیره عملکردی برای تحقق یک قابلیت یا سناریو.
 
@@ -71,7 +71,7 @@ $$\text{مأموریت (Mission)} \xrightarrow{\text{نیاز دارد به}} \t
 ### مفاهیم لایه LA:
 * **مؤلفه منطقی (Logical Component):** بلوک ساختاری درون سیستم که مسئول انجام مجموعه‌ای از عملکردهای منطقی است.
 * **عملکرد منطقی (Logical Function):** رفتار، تابع یا خدمتی که توسط یک مؤلفه منطقی ارائه می‌شود.
-* **تبادل عملکردی (Functional Exchange / Logical Exchange):** تبادل اطلاعات بین دو عملکرد منطقی.
+* **تبادل عملکردی (Functional Exchange):** تبادل اطلاعات بین دو عملکرد منطقی.
 * **تبادل مؤلفه (Component Exchange):** ارتباط ساختاری/پروتکلی میان مؤلفه‌های منطقی یا با اکتورها.
 * **کنشگر منطقی (Logical Actor):** کنشگر خارج از مرز سیستم در سطح منطقی (تجزیه‌ناپذیر).
 * **قابلیت منطقی (Logical Capability):** توانایی تحقق‌یافته توسط مؤلفه‌ها و توابع منطقی.
@@ -81,7 +81,7 @@ $$\text{مأموریت (Mission)} \xrightarrow{\text{نیاز دارد به}} \t
 2. **LFB / LFBD (Logical Function Breakdown):** شکست درختی و سلسله‌مراتبی عملکردهای منطقی.
 3. **LDFB (Logical Data Flow Blank):** جریان داده و تبادلات عملکردی بین توابع منطقی.
 4. **LCB (Logical Component Breakdown):** شکست درختی مؤلفه‌های منطقی.
-5. **LAB (Logical Architecture Blank):** معماری جامع منطقی؛ مؤلفه‌های منطقی، اکتورها، تخصیص توابع به مؤلفه‌ها، تبادلات مؤلفه‌ها (`ComponentExchange`) و اینترفیس‌ها (`Provided/RequiredInterface`).
+5. **LAB (Logical Architecture Blank):** معماری جامع منطقی؛ مؤلفه‌های منطقی، اکتورها، تخصیص توابع به مؤلفه‌ها، تبادلات مؤلفه‌ها (`ComponentExchange`) و قراردادهای Interface که مؤلفه یا پورت مؤلفه با `ProvidedInterface` یا `RequiredInterface` به آن‌ها ارجاع می‌دهد.
 6. **FC / ES / LS (Functional Chain / Scenario):** زنجیره‌های عملکردی و سناریوهای زمانی منطقی.
 
 ---
@@ -93,8 +93,8 @@ $$\text{مأموریت (Mission)} \xrightarrow{\text{نیاز دارد به}} \t
 * **مؤلفه فیزیکی (Physical Component):** قطعه یا واحد واقعی سازنده سیستم.
 * **مؤلفه گره (Node PC):** مؤلفه فیزیکی سخت‌افزاری میزبان که منابع پردازشی/اجرایی را فراهم می‌کند (مثل سرور، میکروکنترلر، برد الکترونیکی).
 * **مؤلفه رفتاری (Behavior PC):** مؤلفه فیزیکی نرم‌افزاری/رفتاری که روی یک نود مستقر می‌شود (مثل وب‌سرویس، درایور، فریمور).
-* **رابطه استقرار (Deployment Link):** پیوندی که مشخص می‌کند کدام مؤلفه رفتاری (Behavior PC) روی کدام نود فیزیکی (Node PC) مستقر است.
-* **تبادل فیزیکی (Physical Exchange):** اتصال فیزیکی یا جریان داده اجرایی بین توابع فیزیکی.
+* **رابطه استقرار (Deployment Link):** پیوندی که مشخص می‌کند کدام مؤلفه رفتاری یا نود روی کدام نود فیزیکی میزبان مستقر است.
+* **تبادل عملکردی (Functional Exchange):** جریان داده از پورت خروجی یک تابع فیزیکی به پورت ورودی تابع دیگر.
 * **گذرگاه / پیوند فیزیکی (Physical Bus / Physical Link):** رسانه ارتباطی فیزیکی واقعی میان گره‌ها (کابل اترنت، باس CAN، سریال و...).
 * **عملکرد فیزیکی (Physical Function):** عملکرد سطح اجرا که به یک مؤلفه فیزیکی تخصیص داده می‌شود.
 * **زنجیره عملکرد فیزیکی (Physical Function Chain):** مسیر پیوسته عملکردهای فیزیکی.
@@ -104,13 +104,13 @@ $$\text{مأموریت (Mission)} \xrightarrow{\text{نیاز دارد به}} \t
 2. **PFBD (Physical Function Breakdown):** ساختار شکست عملکردهای منطقی به فیزیکی.
 3. **PDFB (Physical Data Flow Blank):** جریان داده و تبادلات فیزیکی بین عملکردهای فیزیکی.
 4. **PCB (Physical Component Breakdown):** شکست درختی مؤلفه‌ها و نودهای فیزیکی.
-5. **PAB (Physical Architecture Blank):** معماری جامع فیزیکی؛ نمایش نودها، مؤلفه‌های رفتاری، استقرارها (`DeploymentLink`)، کابل‌ها (`PhysicalLink`)، تخصیص عملکردها (`Allocation`) و تبادلات (`ComponentExchange` / `PhysicalExchange`).
+5. **PAB (Physical Architecture Blank):** معماری جامع فیزیکی؛ نمایش نودها، مؤلفه‌های رفتاری، استقرارها (`DeploymentLink`)، کابل‌ها (`PhysicalLink`)، تخصیص عملکردها (`Allocation`) و تبادلات (`ComponentExchange` / `FunctionalExchange`) و تخصیص پورت‌ها (`PortAllocation`).
 6. **FC / ES / PS (Functional Chain / Scenario):** سناریوهای زمانی و زنجیره‌های عملکرد فیزیکی.
 
 ---
 
 ## ۶. اصول کلی اتصالات و شکست ساختاری (قوانین طلایی پروژه)
 1. **حذف مفهوم Composition:** رابطه Composition به عنوان یک یال یا فلش در پالت دیاگرام‌ها وجود ندارد. شکست ساختاری منحصراً از طریق ساختار درختی (Tree) و دربرگیری فضایی (Nesting) در دیاگرام‌های مجاز مدل‌سازی می‌شود.
-2. **ساختار و ارتباط اکتورها:** اکتورها فرزند نمی‌گیرند. یک `OperationalActor` می‌تواند در ساختار شکست OEBD/OEB زیرمجموعهٔ یک `OperationalEntity` باشد؛ نمونهٔ واقعی کپلا `Crew` → `Cabin Crew` است. این دربرگیری به معنی تجزیهٔ خودِ بازیگر نیست. ارتباط OA، از جمله ارتباط دو بازیگر، با `CommunicationMean` در OAB مدل می‌شود؛ در SA/LA/PA ارتباط مؤلفه‌ای تابع قواعد همان لایه و نمودار است.
+2. **ساختار و ارتباط اکتورها:** اکتور می‌تواند مالک پورت سازگار باشد. یک `OperationalActor` می‌تواند در ساختار شکست OEBD/OEB زیرمجموعهٔ یک `OperationalEntity` باشد؛ نمونهٔ واقعی کپلا `Crew` → `Cabin Crew` است. این دربرگیری به معنی تجزیهٔ خودِ بازیگر نیست. ارتباط OA، از جمله ارتباط دو بازیگر، با `CommunicationMean` در OAB مدل می‌شود؛ در SA/LA/PA ارتباط مؤلفه‌ای تابع قواعد همان لایه و نمودار است.
 3. **تخصیص فعالیت‌ها/توابع:** فعالیت‌ها و توابع همواره از طریق رابطه تخصیص (**Allocation**) به ساختار مربوطه متصل می‌شوند.
-4. **تفکیک کامل دیاگرام‌های معماری (Blank) از شکست (Breakdown):** دیاگرام‌های Architecture Blank نظیر OAB، SAB، LAB و PAB صرفاً جریان ارتباطی و تخصیص را نمایش می‌دهند و روابط ژنرالیزیشن یا شکست ساختاری مختص دیاگرام‌های Breakdown (مانند OEB، LCB، PCB) هستند.
+4. **تفکیک کامل دیاگرام‌های معماری (Blank) از شکست (Breakdown):** در OAB، SAB، LAB و PAB دربرگیری روی بوم می‌تواند نمایش ساختار موجود، تخصیص یا استقرار باشد. نمودارهای Breakdown نمای اختصاصی ساختار درختی را فراهم می‌کنند. قواعد معماری بر اساس Capella 7.1 هستند.

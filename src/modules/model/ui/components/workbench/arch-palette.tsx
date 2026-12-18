@@ -83,7 +83,12 @@ export function ArchPalette({
                       }
                     />
                   </svg>
-                  <span className="text-xs leading-tight">{rel.label}</span>
+                  <span className="text-xs leading-tight">
+                    {activeTab.type === "OAB" &&
+                    rel.value === "FunctionalExchange"
+                      ? "Interaction"
+                      : rel.label}
+                  </span>
                 </div>
               );
             })}

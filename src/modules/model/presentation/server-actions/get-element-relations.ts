@@ -3,7 +3,10 @@
 import { fail, type IRes, ok } from "@/modules/shared/utils/response";
 import { resolveRelationshipLabel } from "../../domain/relationships/resolve-label";
 import type { DiagramTypeValue } from "../../domain/value-objects/diagram-type";
-import type { ElementTypeValue } from "../../domain/value-objects/element-type";
+import {
+  ElementType,
+  type ElementTypeValue,
+} from "../../domain/value-objects/element-type";
 import type { LayerValue } from "../../domain/value-objects/layer";
 import type { RelationshipTypeValue } from "../../domain/value-objects/relationship-type";
 import { getDiagramsByModelId } from "./get-diagrams-by-model-id";
@@ -85,14 +88,26 @@ export async function getElementRelations(
       (elementsRes.data ?? []).map((el) => [el.id, el]),
     );
 
+    const endpoints = new Set([elementId]);
+    for (const candidate of elementsById.values()) {
+      if (
+        candidate.parentId === elementId &&
+        ElementType.from(candidate.type).isPort()
+      ) {
+        endpoints.add(candidate.id);
+      }
+    }
+
     const relationships: ElementRelationItem[] = (relationshipsRes.data ?? [])
       .filter(
         (rel) =>
-          rel.sourceElementId === elementId ||
-          rel.targetElementId === elementId,
+          endpoints.has(rel.sourceElementId) ||
+          endpoints.has(rel.targetElementId),
       )
       .map((rel) => {
-        const outgoing = rel.sourceElementId === elementId;
+        const outgoing = endpoints.has(rel.sourceElementId);
+        const localId = outgoing ? rel.sourceElementId : rel.targetElementId;
+        const localName = elementsById.get(localId)?.name ?? element.name;
         const otherId = outgoing ? rel.targetElementId : rel.sourceElementId;
         const other = elementsById.get(otherId);
         const otherName = other?.name ?? "Unknown";
@@ -104,8 +119,8 @@ export async function getElementRelations(
           otherElementName: otherName,
           otherElementType: (other?.type ?? "System") as ElementTypeValue,
           displayLabel: resolveRelationshipLabel({
-            sourceName: outgoing ? element.name : otherName,
-            targetName: outgoing ? otherName : element.name,
+            sourceName: outgoing ? localName : otherName,
+            targetName: outgoing ? otherName : localName,
             value: rel.type,
           }),
         };

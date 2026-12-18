@@ -1,5 +1,7 @@
 "use server";
 
+import { updateTag } from "next/cache";
+
 import { withAuth } from "@/modules/auth/presentation/with-auth";
 import {
   type UpdateElementResponse,
@@ -25,6 +27,7 @@ export const updateElement = withAuth(
       context: { token },
     });
 
+    updateTag(`get-elements-by-model-id-${response.modelId}`);
     return response;
   },
 );

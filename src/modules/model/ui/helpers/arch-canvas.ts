@@ -2,9 +2,10 @@ import type { Edge, Node, XYPosition } from "@xyflow/react";
 import {
   canNestOnDiagram,
   getDiagramVisibleRelationshipTypes,
+  isArchitectureBlank,
   isTreeBreakdownDiagram,
 } from "../helpers/diagram";
-import { getNodeTypeForElement } from "../helpers/element";
+import { getElementTypeInfo, getNodeTypeForElement } from "../helpers/element";
 import type {
   ElementNodeData,
   RelationshipEdgeData,
@@ -25,8 +26,36 @@ export function buildArchNodes(
   elementLayouts: ElementLayout[],
   modelId: string,
   diagramType?: string,
+  relationships: ReadonlyArray<{
+    type: string;
+    sourceElementId: string;
+    targetElementId: string;
+  }> = [],
 ): ArchCanvasNode[] {
   const layoutMap = new Map(elementLayouts.map((l) => [l.elementId, l]));
+
+  const displayParents = new Map<string, string>();
+  if (isArchitectureBlank(diagramType)) {
+    for (const relationship of relationships) {
+      const { sourceElementId, targetElementId, type } = relationship;
+      if (
+        (type !== "Allocation" && type !== "DeploymentLink") ||
+        !layoutMap.has(sourceElementId) ||
+        !layoutMap.has(targetElementId)
+      )
+        continue;
+      let ancestor: string | undefined = targetElementId;
+      while (ancestor !== undefined && ancestor !== sourceElementId) {
+        ancestor = displayParents.get(ancestor);
+      }
+      if (
+        ancestor !== sourceElementId &&
+        !displayParents.has(sourceElementId)
+      ) {
+        displayParents.set(sourceElementId, targetElementId);
+      }
+    }
+  }
 
   const nodes = elements
     .filter((el) => layoutMap.has(el.id))
@@ -37,7 +66,8 @@ export function buildArchNodes(
       const parentElement = el.parentId
         ? elements.find((p) => p.id === el.parentId)
         : undefined;
-      const isParentActor = parentElement?.type?.endsWith("Actor");
+      const port = getElementTypeInfo(el.type).category === "port";
+      const displayedParent = displayParents.get(el.id);
 
       const canNest =
         diagramType && parentElement
@@ -52,23 +82,24 @@ export function buildArchNodes(
         : false;
 
       const effectiveParentId =
-        canNest &&
+        displayedParent ??
+        (canNest &&
         !isTreeBreakdown &&
-        !isParentActor &&
         el.parentId &&
         layoutMap.has(el.parentId)
           ? el.parentId
-          : undefined;
+          : undefined);
 
       return {
         id: el.id,
-        width: layout.size.width,
+        width: port ? 14 : layout.size.width,
         type: getNodeTypeForElement(el.type),
         position: effectiveParentId ? { x: 0, y: 0 } : layout.position,
         parentId: effectiveParentId,
-        extent: effectiveParentId ? ("parent" as const) : undefined,
-        height: layout.size.height,
-        zIndex: effectiveParentId ? 1 : 0,
+        extent: effectiveParentId && !port ? ("parent" as const) : undefined,
+        draggable: port ? false : undefined,
+        height: port ? 14 : layout.size.height,
+        zIndex: port ? 4 : effectiveParentId ? 1 : 0,
         data: {
           name: el.name,
           elementId: el.id,
@@ -84,7 +115,9 @@ export function buildArchNodes(
 
   // Calculate relative positions for nested children
   const nodesById = new Map(nodes.map((n) => [n.id, n]));
-  for (const node of nodes) {
+  const portRows = new Map<string, number>();
+  const childBottoms = new Map<string, number>();
+  for (const node of sortNodesParentsFirst(nodes).reverse()) {
     if (node.parentId) {
       const parent = nodesById.get(node.parentId);
       if (parent) {
@@ -92,16 +125,142 @@ export function buildArchNodes(
           layoutMap.get(parent.data.elementId)?.position ?? parent.position;
         const childAbs =
           layoutMap.get(node.data.elementId)?.position ?? node.position;
-        node.position = {
-          x: Math.max(0, childAbs.x - parentAbs.x),
-          y: Math.max(0, childAbs.y - parentAbs.y),
-        };
+        const x = childAbs.x - parentAbs.x;
+        const y = childAbs.y - parentAbs.y;
+        if (node.type === "port-node") {
+          const type = node.data.elementType;
+          const side = type.endsWith("InputPort")
+            ? "left"
+            : type.endsWith("OutputPort") || type.endsWith("LinkPort")
+              ? "right"
+              : "left";
+          const rowKey = parent.id + side;
+          const row = portRows.get(rowKey) ?? 0;
+          portRows.set(rowKey, row + 1);
+          node.position = {
+            x: side === "left" ? -7 : (parent.width ?? 160) - 7,
+            y: 25 + row * 19,
+          };
+          parent.height = Math.max(parent.height ?? 60, node.position.y + 21);
+        } else if (displayParents.has(node.id)) {
+          node.position = {
+            x: Math.max(
+              12,
+              Math.min(x, (parent.width ?? 160) - (node.width ?? 160) - 12),
+            ),
+            y:
+              y >= 32 && y < (layoutMap.get(parent.id)?.size.height ?? 60)
+                ? y
+                : (childBottoms.get(parent.id) ?? 24) + 10,
+          };
+          childBottoms.set(
+            parent.id,
+            Math.max(
+              childBottoms.get(parent.id) ?? 0,
+              node.position.y + (node.height ?? 60),
+            ),
+          );
+          parent.width = Math.max(
+            parent.width ?? 160,
+            node.position.x + (node.width ?? 160) + 12,
+          );
+          parent.height = Math.max(
+            parent.height ?? 60,
+            node.position.y + (node.height ?? 60) + 12,
+          );
+        } else {
+          node.position = { x: Math.max(0, x), y: Math.max(0, y) };
+        }
       }
     }
   }
 
+  for (const node of nodes) {
+    if (
+      node.type !== "port-node" ||
+      !node.parentId ||
+      (!node.data.elementType.endsWith("OutputPort") &&
+        !node.data.elementType.endsWith("LinkPort"))
+    )
+      continue;
+    const owner = nodesById.get(node.parentId);
+    if (owner) node.position.x = (owner.width ?? 160) - 7;
+  }
   // React Flow requires parent nodes to appear before their children in the array.
   return sortNodesParentsFirst(nodes);
+}
+
+/**
+ * Add modelled allocations, deployments and owned ports of elements already
+ * shown in the view. Structural parentage stays in the semantic model.
+ */
+export function includeArchitectureDetails(
+  layouts: ReadonlyArray<ElementLayout>,
+  elements: ReadonlyArray<{
+    id: string;
+    type: string;
+    parentId?: string | null;
+  }>,
+  relationships: ReadonlyArray<{
+    type: string;
+    sourceElementId: string;
+    targetElementId: string;
+  }>,
+): ElementLayout[] {
+  const layoutsById = new Map(
+    layouts.map((layout) => [layout.elementId, layout]),
+  );
+  const elementsById = new Map(
+    elements.map((element) => [element.id, element]),
+  );
+  const childrenByOwner = new Map<string, string[]>();
+
+  for (const element of elements) {
+    if (
+      !element.parentId ||
+      getElementTypeInfo(element.type).category !== "port"
+    )
+      continue;
+    const children = childrenByOwner.get(element.parentId) ?? [];
+    children.push(element.id);
+    childrenByOwner.set(element.parentId, children);
+  }
+
+  for (const relationship of relationships) {
+    const { type, sourceElementId, targetElementId } = relationship;
+    if (type !== "Allocation" && type !== "DeploymentLink") continue;
+    if (!elementsById.has(sourceElementId)) continue;
+    const children = childrenByOwner.get(targetElementId) ?? [];
+    children.push(sourceElementId);
+    childrenByOwner.set(targetElementId, children);
+  }
+
+  const queue = [...layouts];
+  for (const owner of queue) {
+    let y = 44;
+    for (const id of childrenByOwner.get(owner.elementId) ?? []) {
+      if (layoutsById.has(id)) continue;
+      const element = elementsById.get(id);
+      if (!element) continue;
+      const category = getElementTypeInfo(element.type).category;
+      const port = category === "port";
+      const size = port
+        ? { width: 14, height: 14 }
+        : category === "component" || category === "node"
+          ? { width: 220, height: 136 }
+          : { width: 165, height: 58 };
+      const layout = {
+        elementId: id,
+        position: { x: owner.position.x + 14, y: owner.position.y + y },
+        size,
+      };
+      if (!port) y += size.height + 16;
+      layoutsById.set(id, layout);
+      queue.push(layout);
+    }
+  }
+
+  return queue;
 }
 
 /**
@@ -168,7 +327,7 @@ export function buildArchEdges(
   nodeIds: Set<string>,
   modelId: string,
   diagramType?: string,
-  elements?: Array<{ id: string; parentId?: string | null }>,
+  elements?: Array<{ id: string; parentId?: string | null; type?: string }>,
   visibleRelationshipIds?: ReadonlyArray<string> | null,
 ): ArchCanvasEdge[] {
   const allowedRelTypes = diagramType
@@ -178,7 +337,22 @@ export function buildArchEdges(
       ])
     : null;
 
+  const elementsById = new Map(
+    elements?.map((element) => [element.id, element]),
+  );
+  const endpointOnCanvas = (id: string) => {
+    if (nodeIds.has(id)) return id;
+    const element = elementsById.get(id);
+    return element?.type && getElementTypeInfo(element.type).category === "port"
+      ? (element.parentId ?? id)
+      : id;
+  };
   const edges: ArchCanvasEdge[] = relationships
+    .map((rel) => ({
+      ...rel,
+      sourceElementId: endpointOnCanvas(rel.sourceElementId),
+      targetElementId: endpointOnCanvas(rel.targetElementId),
+    }))
     .filter(
       (rel) =>
         (visibleRelationshipIds == null ||

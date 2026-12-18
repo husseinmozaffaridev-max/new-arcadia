@@ -43,6 +43,7 @@ export function getElementVisual(
 }
 
 export type CanvasNodeType =
+  | "port-node"
   | "actor-node"
   | "entity-node"
   | "function-node"
@@ -56,6 +57,7 @@ export type CanvasNodeType =
  */
 export function getNodeTypeForElement(type: ElementTypeValue): CanvasNodeType {
   const category = getElementTypeInfo(type).category;
+  if (category === "port") return "port-node";
   if (category === "actor") return "actor-node";
   if (category === "entity") return "entity-node";
   if (category === "function") return "function-node";

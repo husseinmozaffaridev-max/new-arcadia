@@ -22,6 +22,12 @@ export const RELATIONSHIP_VISUAL: Record<
   RelationshipTypeValue,
   RelationshipVisualSpec
 > = {
+  PortAllocation: {
+    strokeColor: "#64748B",
+    strokeWidth: 1,
+    arrowEnd: "open-arrow",
+    strokeDash: "4,2",
+  },
   Allocation: {
     strokeColor: "#E67E22",
     strokeWidth: 1,

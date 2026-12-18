@@ -3,6 +3,7 @@
 import {
   Background,
   BackgroundVariant,
+  ConnectionMode,
   Controls,
   MiniMap,
   type OnNodeDrag,
@@ -35,6 +36,7 @@ import {
   buildArchEdges,
   buildArchNodes,
   cascadePosition,
+  includeArchitectureDetails,
   nodesToArchLayouts,
   sortNodesParentsFirst,
 } from "../helpers/arch-canvas";
@@ -43,10 +45,15 @@ import {
   getConnectionFailureMessage,
   getDiagramPalette,
   getDiagramVisibleRelationshipTypes,
+  isArchitectureBlank,
   isTreeBreakdownDiagram,
   planHierarchyConnection,
 } from "../helpers/diagram";
-import { getElementTypeInfo, getElementVisual } from "../helpers/element";
+import {
+  getElementTypeInfo,
+  getElementVisual,
+  getNodeTypeForElement,
+} from "../helpers/element";
 import { getRelationshipTypeInfo } from "../helpers/relationship";
 import { useCanvasBehaviour } from "../hooks/use-canvas-behaviour";
 import { useSaveManager } from "../hooks/use-save-manager";
@@ -69,7 +76,10 @@ import { ComponentNode } from "./nodes/component-node";
 import { EntityNode } from "./nodes/entity-node";
 import { FunctionNode } from "./nodes/function-node";
 
+import { PortNode } from "./nodes/port-node";
+
 const NODE_TYPES = {
+  "port-node": PortNode,
   "architecture-node": ArchitectureNode,
   "actor-node": ActorNode,
   "entity-node": EntityNode,
@@ -115,6 +125,8 @@ function getDefaultArchNodeSize(elementType: string): {
   width: number;
   height: number;
 } {
+  if (getElementTypeInfo(elementType).category === "port")
+    return { width: 14, height: 14 };
   return CONTAINER_ELEMENT_TYPES.has(elementType)
     ? { width: 240, height: 140 }
     : { width: 160, height: 60 };
@@ -205,6 +217,7 @@ export function ArchitectureCanvasInner({
       connectElements.mutate(
         {
           modelId,
+          diagramId: diagram.id,
           name: resolvedName,
           description: payload.description,
           relationshipType: payload.type,
@@ -224,22 +237,9 @@ export function ArchitectureCanvasInner({
             relationQueryClient.invalidateQueries({
               queryKey: getRelationshipsByModelIdKey(modelId),
             });
-            const current =
-              visibleRelationshipIdsRef.current ??
-              useCanvasStore
-                .getState()
-                .edges.filter(
-                  (edge) =>
-                    !(
-                      edge.data &&
-                      "hierarchy" in edge.data &&
-                      edge.data.hierarchy
-                    ),
-                )
-                .map((edge) => edge.id);
-            saveVisibleRelationships([
-              ...new Set([...current, relationship.id]),
-            ]);
+            const current = visibleRelationshipIdsRef.current;
+            if (current !== null)
+              saveVisibleRelationships([...current, relationship.id]);
             addEdge({
               id: relationship.id,
               type: "architecture-edge",
@@ -263,7 +263,13 @@ export function ArchitectureCanvasInner({
         },
       );
     },
-    [connectElements, isFa, saveVisibleRelationships, relationQueryClient],
+    [
+      connectElements,
+      diagram.id,
+      isFa,
+      saveVisibleRelationships,
+      relationQueryClient,
+    ],
   );
 
   const {
@@ -318,6 +324,7 @@ export function ArchitectureCanvasInner({
       diagram.elementLayouts,
       diagram.modelId,
       diagram.type,
+      relationships,
     );
     const serverNodeById = new Map(serverNodes.map((n) => [n.id, n]));
     const elementById = new Map(elements.map((e) => [e.id, e]));
@@ -374,6 +381,40 @@ export function ArchitectureCanvasInner({
     diagram.modelId,
     diagram.type,
   ]);
+
+  const showArchitectureDetails = () => {
+    const { nodes: diagramNodes, edges: diagramEdges } =
+      useCanvasStore.getState();
+    const layouts = nodesToArchLayouts(diagramNodes);
+    const expanded = includeArchitectureDetails(
+      layouts,
+      elements,
+      relationships,
+    );
+    if (expanded.length === layouts.length) {
+      toast.info(
+        isFa
+          ? "همهٔ جزئیات موجود نمایش داده شده‌اند"
+          : "All available details are already shown",
+      );
+      return;
+    }
+    updateDiagramLayout.mutate(
+      { id: diagram.id, elementLayouts: expanded },
+      {
+        onSuccess: () => {
+          pushHistory(
+            { kind: "layout" },
+            { nodes: diagramNodes, edges: diagramEdges },
+          );
+          relationQueryClient.invalidateQueries({
+            queryKey: getDiagramByIdKey(diagram.id),
+          });
+        },
+        onError: ({ message }) => toast.error(message),
+      },
+    );
+  };
 
   const toggleRelationshipVisibility = useCallback(
     (relationshipId: string, checked: boolean) => {
@@ -567,9 +608,24 @@ export function ArchitectureCanvasInner({
         targetType,
       ).map((rt) => rt.value) as RelationshipTypeValue[];
 
+      const connectsPorts =
+        getElementTypeInfo(sourceType).category === "port" &&
+        getElementTypeInfo(targetType).category === "port";
+      const isAvailable = (
+        type: RelationshipTypeValue,
+        destination: ElementTypeValue,
+      ) =>
+        diagramPalette.relationshipTypes.includes(type) &&
+        (!isArchitectureBlank(diagramType) ||
+          diagramType === "OAB" ||
+          !ConnectionPolicy.usesPortEndpoints(type) ||
+          connectsPorts) &&
+        (!isArchitectureBlank(diagramType) ||
+          !ConnectionPolicy.usesInterfaceContract(type) ||
+          getElementTypeInfo(destination).category === "interface");
       // Filter by active diagram's allowed relationship types
-      allowedTypes = allowedTypes.filter((rt) =>
-        diagramPalette.relationshipTypes.includes(rt),
+      allowedTypes = allowedTypes.filter((type) =>
+        isAvailable(type, targetType),
       );
 
       let effectiveSource = connection.source;
@@ -581,8 +637,10 @@ export function ArchitectureCanvasInner({
           sourceType,
         ).map((rt) => rt.value) as RelationshipTypeValue[];
 
-        reverseAllowed = reverseAllowed.filter((rt) =>
-          diagramPalette.relationshipTypes.includes(rt),
+        reverseAllowed = reverseAllowed.filter(
+          (type) =>
+            isAvailable(type, sourceType) &&
+            !(connectsPorts && type === "FunctionalExchange"),
         );
 
         if (reverseAllowed.length > 0) {
@@ -649,6 +707,7 @@ export function ArchitectureCanvasInner({
       draggedType: string,
       diagramType?: string,
       excludeNodeId?: string,
+      relation?: "Allocation" | "DeploymentLink",
     ): {
       id: string;
       absPosition: { x: number; y: number };
@@ -704,7 +763,19 @@ export function ArchitectureCanvasInner({
         const elType = node.data?.elementType;
         if (!elType) continue;
 
-        if (diagramType) {
+        if (relation) {
+          if (
+            !ConnectionPolicy.getAllowedTypes(draggedType, elType).some(
+              (type) => type.value === relation,
+            )
+          )
+            continue;
+        } else if (diagramType) {
+          if (
+            isArchitectureBlank(diagramType) &&
+            getElementTypeInfo(draggedType).category === "function"
+          )
+            continue;
           if (!canNestOnDiagram(draggedType, elType, diagramType)) {
             continue;
           }
@@ -766,7 +837,13 @@ export function ArchitectureCanvasInner({
 
       try {
         const { elementId, elementType, name, status, description } =
-          JSON.parse(rawData);
+          JSON.parse(rawData) as {
+            elementId: string;
+            elementType: ElementTypeValue;
+            name: string;
+            status?: Element["status"];
+            description?: string;
+          };
 
         const currentNodes = useCanvasStore.getState().nodes;
         if (currentNodes.some((n) => n.id === elementId)) {
@@ -803,6 +880,21 @@ export function ArchitectureCanvasInner({
           diagramType,
           elementId,
         );
+        const port = getElementTypeInfo(elementType).category === "port";
+        const existingOwner = port
+          ? elements.find((element) => element.id === elementId)?.parentId
+          : undefined;
+        if (
+          port &&
+          (!targetContainer || targetContainer.id !== existingOwner)
+        ) {
+          toast.error(
+            isFa
+              ? "پورت را روی عنصر مالک آن قرار دهید"
+              : "Place the port on its owning element",
+          );
+          return;
+        }
         const parentId = targetContainer?.id;
         const defaultSize = getDefaultArchNodeSize(elementType);
         const nodePos = targetContainer
@@ -832,7 +924,7 @@ export function ArchitectureCanvasInner({
 
         const newNode: CanvasNode = {
           id: elementId,
-          type: getNodeTypeForElementType(elementType),
+          type: getNodeTypeForElement(elementType),
           position: nodePos,
           width: defaultSize.width,
           height: defaultSize.height,
@@ -900,7 +992,7 @@ export function ArchitectureCanvasInner({
             },
           );
 
-        if (parentId) {
+        if (parentId && !port) {
           updateElement.mutate(
             { id: elementId, name, description: description ?? "", parentId },
             {
@@ -934,6 +1026,7 @@ export function ArchitectureCanvasInner({
       isFa,
       diagram.type,
       findContainerAtPosition,
+      elements,
     ],
   );
 
@@ -955,6 +1048,14 @@ export function ArchitectureCanvasInner({
         elementType,
         diagramType,
       );
+      if (elementTypeInfo.category === "port" && !targetContainer) {
+        toast.error(
+          isFa
+            ? "پورت را روی عنصر مالک آن قرار دهید"
+            : "Drop the port on a compatible owning element",
+        );
+        return;
+      }
       const parentId = targetContainer?.id;
       const defaultSize = getDefaultArchNodeSize(elementType);
       const nodePos = targetContainer
@@ -1008,7 +1109,7 @@ export function ArchitectureCanvasInner({
 
             const newNode: CanvasNode = {
               id: element.id,
-              type: getNodeTypeForElementType(element.type),
+              type: getNodeTypeForElement(element.type),
               position: nodePos,
               width: defaultSize.width,
               height: defaultSize.height,
@@ -1156,6 +1257,44 @@ export function ArchitectureCanvasInner({
         y: node.position.y + nodeH / 2,
       };
 
+      if (isArchitectureBlank(diagramType)) {
+        const relation =
+          diagramType === "PAB" && elType === "PhysicalComponent"
+            ? "DeploymentLink"
+            : getElementTypeInfo(elType).category === "function" ||
+                elType === "OperationalRole"
+              ? "Allocation"
+              : undefined;
+        if (relation) {
+          const owner = findContainerAtPosition(
+            currentNodes,
+            centerPos,
+            elType,
+            diagramType,
+            node.id,
+            relation,
+          );
+          if (owner) {
+            if (
+              !relationships.some(
+                (edge) =>
+                  edge.type === relation &&
+                  edge.sourceElementId === node.id &&
+                  edge.targetElementId === owner.id,
+              )
+            ) {
+              createRelationship({
+                name: getRelationshipTypeInfo(relation).label,
+                type: relation,
+                sourceElementId: node.id,
+                targetElementId: owner.id,
+              });
+            }
+            return;
+          }
+        }
+      }
+
       const targetContainer = findContainerAtPosition(
         currentNodes,
         centerPos,
@@ -1233,6 +1372,8 @@ export function ArchitectureCanvasInner({
       findContainerAtPosition,
       updateElement,
       notifyChange,
+      relationships,
+      createRelationship,
       isFa,
     ],
   );
@@ -1267,6 +1408,22 @@ export function ArchitectureCanvasInner({
       return;
     }
 
+    const insertElement = elements.find(
+      (element) => element.id === insertRequest.elementId,
+    );
+    if (
+      getElementTypeInfo(insertRequest.elementType).category === "port" &&
+      !currentNodes.some((node) => node.id === insertElement?.parentId)
+    ) {
+      toast.error(
+        isFa
+          ? "ابتدا عنصر مالک پورت را به دیاگرام اضافه کنید"
+          : "First add the port's owning element to the diagram",
+      );
+      clearInsertRequest();
+      return;
+    }
+
     const preNodes = currentNodes;
     const preEdges = useCanvasStore.getState().edges;
 
@@ -1291,7 +1448,7 @@ export function ArchitectureCanvasInner({
           pushHistory({ kind: "layout" }, { nodes: preNodes, edges: preEdges });
           addNode({
             id: insertRequest.elementId,
-            type: getNodeTypeForElementType(insertRequest.elementType),
+            type: getNodeTypeForElement(insertRequest.elementType),
             position,
             width: defaultSize.width,
             height: defaultSize.height,
@@ -1325,6 +1482,7 @@ export function ArchitectureCanvasInner({
 
     clearInsertRequest();
   }, [
+    elements,
     canEdit,
     insertRequest,
     diagramId,
@@ -1369,6 +1527,11 @@ export function ArchitectureCanvasInner({
             onDragOver={handleDragOver}
             onNodesChange={onNodesChange}
             onConnect={canEdit ? handleConnect : undefined}
+            connectionMode={
+              isArchitectureBlank(diagram.type)
+                ? ConnectionMode.Loose
+                : ConnectionMode.Strict
+            }
             onEdgesChange={onEdgesChange}
             onNodeDragStart={canEdit ? onNodeDragStart : undefined}
             onNodeDragStop={canEdit ? handleArchNodeDragStop : undefined}
@@ -1383,6 +1546,18 @@ export function ArchitectureCanvasInner({
                     {isFa ? "روابط این نمودار" : "Diagram relationships"}
                   </summary>
                   <div className="max-h-64 overflow-y-auto border-t p-2">
+                    {isArchitectureBlank(diagram.type) && (
+                      <button
+                        type="button"
+                        className="mb-2 w-full rounded border px-2 py-1 text-start hover:bg-muted"
+                        onClick={showArchitectureDetails}
+                        disabled={updateDiagramLayout.isPending}
+                      >
+                        {isFa
+                          ? "نمایش تخصیص‌ها، استقرارها و پورت‌ها"
+                          : "Show allocations, deployments and ports"}
+                      </button>
+                    )}
                     {relationships
                       .filter(
                         (rel) =>
@@ -1472,20 +1647,4 @@ export function ArchitectureCanvasInner({
       />
     </>
   );
-}
-
-function getNodeTypeForElementType(
-  type: string,
-):
-  | "actor-node"
-  | "entity-node"
-  | "function-node"
-  | "component-node"
-  | "architecture-node" {
-  if (type.endsWith("Actor")) return "actor-node";
-  if (type.endsWith("Entity")) return "entity-node";
-  if (type.endsWith("Function") || type.endsWith("Activity"))
-    return "function-node";
-  if (type.endsWith("Component")) return "component-node";
-  return "architecture-node";
 }

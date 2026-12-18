@@ -20,7 +20,42 @@ export const ELEMENT_TYPES: ElementTypeInfo[] = ElementType.all()
     category: type.category,
   }));
 
+const PORT_VISUAL: ElementVisualSpec = {
+  shape: "rectangle",
+  fillColor: "#E5E7EB",
+  fillColorDark: "#374151",
+  strokeColor: "#9CA3AF",
+};
+
+const INTERFACE_VISUAL: ElementVisualSpec = {
+  shape: "rounded-rectangle",
+  fillColor: "#DBEAFE",
+  fillColorDark: "#1E3A5F",
+  strokeColor: "#60A5FA",
+};
+
 export const ELEMENT_VISUAL: Record<ElementTypeValue, ElementVisualSpec> = {
+  SystemFunctionInputPort: PORT_VISUAL,
+  SystemFunctionOutputPort: PORT_VISUAL,
+  SystemComponentPort: PORT_VISUAL,
+  SystemLinkPort: PORT_VISUAL,
+  SystemInterface: INTERFACE_VISUAL,
+  LogicalFunctionInputPort: PORT_VISUAL,
+  LogicalFunctionOutputPort: PORT_VISUAL,
+  LogicalComponentPort: PORT_VISUAL,
+  LogicalLinkPort: PORT_VISUAL,
+  LogicalInterface: INTERFACE_VISUAL,
+  PhysicalFunctionInputPort: PORT_VISUAL,
+  PhysicalFunctionOutputPort: PORT_VISUAL,
+  PhysicalComponentPort: PORT_VISUAL,
+  PhysicalLinkPort: PORT_VISUAL,
+  PhysicalInterface: INTERFACE_VISUAL,
+  OperationalRole: {
+    shape: "rounded-rectangle",
+    fillColor: "#E0F2FE",
+    fillColorDark: "#164E63",
+    strokeColor: "#0EA5E9",
+  },
   // ─── OA ───────────────────────────────────────────────────────────────────
   Mission: {
     // ← NEW

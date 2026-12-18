@@ -21,9 +21,133 @@ export interface TraceRule {
   descriptionFa: string;
 }
 
+const ARCHITECTURE_PORT_RULES = [
+  {
+    layer: Layer.SA,
+    output: "SystemFunctionOutputPort",
+    input: "SystemFunctionInputPort",
+    component: "SystemComponentPort",
+    physical: "SystemLinkPort",
+    contract: "SystemInterface",
+    owners: ["System", "SystemComponent", "SystemActor"],
+  },
+  {
+    layer: Layer.LA,
+    output: "LogicalFunctionOutputPort",
+    input: "LogicalFunctionInputPort",
+    component: "LogicalComponentPort",
+    physical: "LogicalLinkPort",
+    contract: "LogicalInterface",
+    owners: ["LogicalComponent", "LogicalActor"],
+  },
+  {
+    layer: Layer.PA,
+    output: "PhysicalFunctionOutputPort",
+    input: "PhysicalFunctionInputPort",
+    component: "PhysicalComponentPort",
+    physical: "PhysicalLinkPort",
+    contract: "PhysicalInterface",
+    owners: ["PhysicalComponent", "PhysicalActor", "PhysicalNode"],
+  },
+] as const;
+
+const portConnections = ARCHITECTURE_PORT_RULES.flatMap(
+  ({
+    layer,
+    output,
+    input,
+    component,
+    physical,
+    contract,
+    owners,
+  }): ConnectionRule[] => [
+    {
+      layer,
+      relationshipType: "FunctionalExchange",
+      allowedSources: [output],
+      allowedTargets: [input],
+      descriptionFa: "تبادل از پورت خروجی به پورت ورودی تابع",
+    },
+    {
+      layer,
+      relationshipType: "ComponentExchange",
+      allowedSources: [component],
+      allowedTargets: [component],
+      descriptionFa: "تبادل بین پورت‌های مؤلفه",
+    },
+    {
+      layer,
+      relationshipType: "PhysicalLink",
+      allowedSources: [physical],
+      allowedTargets: [physical],
+      descriptionFa: "پیوند بین پورت‌های فیزیکی",
+    },
+    {
+      layer,
+      relationshipType: "PortAllocation",
+      allowedSources: [output, input],
+      allowedTargets: [component],
+      descriptionFa: "تخصیص پورت تابع به پورت مؤلفه",
+    },
+    {
+      layer,
+      relationshipType: "PortAllocation",
+      allowedSources: [component],
+      allowedTargets: [physical],
+      descriptionFa: "تخصیص پورت مؤلفه به پورت فیزیکی",
+    },
+    {
+      layer,
+      relationshipType: "ProvidedInterface",
+      allowedSources: [...owners, component],
+      allowedTargets: [contract],
+      descriptionFa: "ارائه قرارداد رابط",
+    },
+    {
+      layer,
+      relationshipType: "RequiredInterface",
+      allowedSources: [...owners, component],
+      allowedTargets: [contract],
+      descriptionFa: "مصرف قرارداد رابط",
+    },
+  ],
+);
+
+export function canOwnArchitecturePort(
+  child: ElementTypeValue,
+  parent: ElementTypeValue,
+): boolean {
+  for (const {
+    output,
+    input,
+    component,
+    physical,
+    owners,
+  } of ARCHITECTURE_PORT_RULES) {
+    if (child === output || child === input) {
+      return child.startsWith(parent) && parent.endsWith("Function");
+    }
+    if (child === component) return owners.some((owner) => owner === parent);
+    if (child === physical) {
+      return (
+        owners.some((owner) => owner === parent) &&
+        (physical !== "PhysicalLinkPort" || parent !== "PhysicalComponent")
+      );
+    }
+  }
+  return child === "FunctionPort" && parent === "SystemFunction";
+}
+
 // ─── Connection rules (same layer) ───────────────────────────────────────────
 
 export const CONNECTION_RULES: ConnectionRule[] = [
+  {
+    relationshipType: "Allocation",
+    layer: Layer.OA,
+    allowedSources: ["OperationalRole"],
+    allowedTargets: ["OperationalActor", "OperationalEntity"],
+    descriptionFa: "تخصیص نقش به موجودیت عملیاتی",
+  },
   // ─── OA ────────────────────────────────────────────────────────────────────
   {
     relationshipType: "FunctionalExchange",
@@ -84,7 +208,11 @@ export const CONNECTION_RULES: ConnectionRule[] = [
     relationshipType: "Allocation",
     layer: Layer.OA,
     allowedSources: ["OperationalActivity"],
-    allowedTargets: ["OperationalEntity", "OperationalActor"],
+    allowedTargets: [
+      "OperationalEntity",
+      "OperationalActor",
+      "OperationalRole",
+    ],
     descriptionFa: "فعالیت عملیاتی به موجودیت/بازیگر عملیاتی تخصیص می‌یابد",
   },
   // ─── SA ────────────────────────────────────────────────────────────────────
@@ -246,7 +374,7 @@ export const CONNECTION_RULES: ConnectionRule[] = [
   {
     relationshipType: "DeploymentLink",
     layer: Layer.PA,
-    allowedSources: ["PhysicalComponent"],
+    allowedSources: ["PhysicalComponent", "PhysicalNode"],
     allowedTargets: ["PhysicalNode"],
     descriptionFa: "مؤلفه فیزیکی روی گره فیزیکی مستقر می‌شود",
   },
@@ -257,6 +385,7 @@ export const CONNECTION_RULES: ConnectionRule[] = [
     allowedTargets: ["PhysicalComponent", "PhysicalActor"],
     descriptionFa: "تابع فیزیکی به مؤلفه/بازیگر فیزیکی تخصیص می‌یابد",
   },
+  ...portConnections,
   // ─── EPBS ──────────────────────────────────────────────────────────────────
   {
     relationshipType: "ProvidedInterface",

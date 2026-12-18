@@ -105,7 +105,7 @@ Airline (OperationalEntity)
 | `Allocation` | Activity | Entity/Actor | تخصیص فعالیت به موجودیت |
 
 > [!WARNING]
-> در OAB هیچ‌گونه nesting (قرار دادن یک عنصر داخل دیگری) مجاز نیست. این دیاگرام تخت است.
+> OAB می‌تواند موجودیت‌ها یا اکتورهای زیرمجموعه و فعالیت‌های تخصیص‌یافته را درون مسئول آن‌ها نشان دهد. Interaction میان فعالیت‌ها و Communication Mean میان موجودیت‌ها یا بازیگران برقرار می‌شود.
 
 ---
 
@@ -209,17 +209,17 @@ Airline (OperationalEntity)
 
 **هدف:** معماری داخلی سیستم — توابع تخصیص‌یافته به سیستم
 
-**عناصر مجاز:** `System`، `SystemActor`، `SystemFunction`، `FunctionPort`
+**عناصر مجاز:** `System`، `SystemActor`، `SystemFunction`، پورت تابع، پورت مؤلفه، پورت فیزیکی و Interface
 
 **روابط مجاز:**
 
 | رابطه | از | به | توضیح |
 |-------|----|----|--------|
-| `ComponentExchange` | System/Actor | System/Actor | تبادل بین سیستم و بازیگران |
-| `FunctionalExchange` | Function | Function | تبادل بین توابع |
-| `Allocation` | SystemFunction | System | تخصیص تابع به سیستم |
+| `ComponentExchange` | Component Port | Component Port | تبادل بین سیستم و بازیگران |
+| `FunctionalExchange` | Function Output Port | Function Input Port | تبادل بین توابع |
+| `Allocation` | SystemFunction | System / Actor | تخصیص تابع به سیستم |
 
-**نکته:** توابع می‌توانند داخل `System` قرار گیرند (نشان‌دهنده تخصیص)
+**نکته:** تابع تخصیص‌یافته می‌تواند درون سیستم یا بازیگر مسئول نمایش داده شود.
 
 ---
 
@@ -284,15 +284,15 @@ Airline (OperationalEntity)
 
 **هدف:** معماری کامل منطقی — مؤلفه‌ها، توابع، رابط‌ها و تبادلات
 
-**عناصر مجاز:** `LogicalComponent`، `LogicalActor`، `LogicalFunction`، `FunctionPort`
+**عناصر مجاز:** `LogicalComponent`، `LogicalActor`، `LogicalFunction`، پورت تابع، پورت مؤلفه، پورت فیزیکی و Interface
 
 **روابط مجاز:**
 
 | رابطه | از | به | توضیح |
 |-------|----|----|--------|
-| `ComponentExchange` | Component/Actor | Component/Actor | تبادل بین مؤلفه‌ها |
-| `FunctionalExchange` | Function | Function | تبادل بین توابع |
-| `Allocation` | LogicalFunction | LogicalComponent | تخصیص تابع به مؤلفه |
+| `ComponentExchange` | Component Port | Component Port | تبادل بین مؤلفه‌ها |
+| `FunctionalExchange` | Function Output Port | Function Input Port | تبادل بین توابع |
+| `Allocation` | LogicalFunction | LogicalComponent / Actor | تخصیص تابع به مؤلفه |
 | `ProvidedInterface` | Component | Component | رابط ارائه‌شده |
 | `RequiredInterface` | Component | Component | رابط مورد نیاز |
 
@@ -345,17 +345,17 @@ Airline (OperationalEntity)
 
 **هدف:** معماری کامل فیزیکی — گره‌ها، مؤلفه‌ها، توابع و پیوندها
 
-**عناصر مجاز:** `PhysicalComponent`، `PhysicalNode`، `PhysicalActor`، `PhysicalFunction`، `FunctionPort`
+**عناصر مجاز:** `PhysicalComponent`، `PhysicalNode`، `PhysicalActor`، `PhysicalFunction`، پورت تابع، پورت مؤلفه، پورت فیزیکی و Interface
 
 **روابط مجاز:**
 
 | رابطه | از | به | توضیح |
 |-------|----|----|--------|
-| `ComponentExchange` | Component/Node | Component/Node | تبادل داده |
-| `FunctionalExchange` | Function | Function | تبادل بین توابع |
-| `PhysicalLink` | Node | Node | کابل/باس بین گره‌ها |
-| `DeploymentLink` | PhysicalComponent | PhysicalNode | استقرار نرم‌افزار روی سخت‌افزار |
-| `Allocation` | PhysicalFunction | Component/Node | تخصیص تابع |
+| `ComponentExchange` | Component Port | Component Port | تبادل داده |
+| `FunctionalExchange` | Function Output Port | Function Input Port | تبادل بین توابع |
+| `PhysicalLink` | Physical Port | Physical Port | کابل/باس بین گره‌ها |
+| `DeploymentLink` | Behavior PC / Node PC | Node PC | استقرار روی نود میزبان |
+| `Allocation` | PhysicalFunction | Behavior PC / Actor | تخصیص تابع |
 
 ---
 
@@ -375,17 +375,17 @@ Airline (OperationalEntity)
 > نقض این قوانین با متدولوژی ARCADIA ناسازگار است.
 
 ### ۱. ممنوعیت Composition
-هیچ رابطه‌ای به نام **Composition** وجود ندارد. شکست ساختاری فقط از طریق **ساختار درختی (nesting)** در دیاگرام‌های Breakdown انجام می‌شود.
+ساختار مدل با مالکیت و دربرگیری ثبت می‌شود. دیاگرام Breakdown نمای درختی آن و Architecture Blank نمای دربرگیری ساختار یا تخصیص را ارائه می‌دهد. پالت Architecture Blank رابطهٔ Composition ارائه نمی‌کند.
 
 ### ۲. قانون بازیگر (Actor Rules)
-- هیچ بازیگری نمی‌تواند **والد** داشته باشد یا **شکسته** شود
-- بازیگران نمی‌توانند **به هم** متصل شوند (Actor ↔ Actor ممنوع)
-- بازیگر فقط در دیاگرام‌های Breakdown می‌تواند **داخل** یک موجودیت/مؤلفه نمایش داده شود
+- اکتور عملیاتی می‌تواند درون یک موجودیت عملیاتی قرار گیرد. این دربرگیری در نمونهٔ Capella برای Cabin Crew و Pilot زیر Crew وجود دارد.
+- ارتباط بازیگران تابع نوع رابطه و لایه است. بازیگر می‌تواند مالک پورت سازگار باشد.
+- OAB می‌تواند دربرگیری موجودیت و اکتور زیرمجموعه را نمایش دهد.
 
 ### ۳. جدایی دیاگرام‌های معماری و شکست
 | دیاگرام | نوع | چه چیزی نشان می‌دهد |
 |---------|------|----------------------|
-| OAB, SAB, LAB, PAB | معماری | Exchange و Allocation — بدون nesting ساختاری |
+| OAB, SAB, LAB, PAB | معماری | تبادل، تخصیص و نمایش دربرگیری. PAB استقرار و پیوند فیزیکی را هم نشان می‌دهد. |
 | OEBD, SFBD, LCBD, PCBD | شکست ساختاری | سلسله‌مراتب — بدون Exchange |
 | OABD, LFBD, PFBD | شکست تابعی | سلسله‌مراتب توابع — بدون Exchange |
 
@@ -393,6 +393,14 @@ Airline (OperationalEntity)
 اتصال توابع/فعالیت‌ها به موجودیت‌ها یا مؤلفه‌ها همیشه از طریق رابطه **`Allocation`** انجام می‌شود.
 
 ---
+
+## پورت و نمایش تخصیص در Architecture Blank
+
+- در OAB، Interaction بین دو فعالیت و Communication Mean بین دو عنصر عملیاتی برقرار می‌شود. دربرگیری فعالیت در موجودیت، اکتور یا نقش از رابطهٔ Allocation خوانده می‌شود.
+- در SAB، LAB و PAB، پورت تابع، پورت مؤلفه و پورت فیزیکی به عنصر مالک تعلق دارند. پورت را از پالت روی عنصر سازگار رها کنید. Functional Exchange از پورت خروجی به پورت ورودی و Component Exchange بین دو پورت مؤلفه برقرار می‌شود. Physical Link دو پورت فیزیکی را به هم وصل می‌کند.
+- Port Allocation پورت تابع را به پورت مؤلفه، یا پورت مؤلفه را به پورت فیزیکی مرتبط می‌کند. روابط Provided Interface و Required Interface به یک قرارداد Interface ارجاع می‌دهند.
+- در هر چهار نما، پنل Diagram relationships ابزار Show allocations, deployments and ports را دارد. این ابزار تخصیص‌ها، استقرارها و پورت‌های متعلق به عناصر حاضر روی بوم را به همان نما اضافه می‌کند.
+- Validation برای بازیگر یا قابلیت SA که Realization معتبر به OA ندارد هشدار صادر می‌کند. پورت بدون مالک سازگار و رابطهٔ ناسازگار بین پورت‌ها خطای مدل هستند.
 
 ## جدول خلاصه دیاگرام‌ها
 
@@ -448,8 +456,8 @@ External Systems (OperationalEntity)
 
 ```
 Airline ──[CommunicationMean]──► External Systems
-Cabin Crew ──[Allocation]── Manage IFE System (Activity)
-Passenger ──[Allocation]── Use Entertainment (Activity)
+Manage IFE System (Activity) ──[Allocation]── Cabin Crew
+Use Entertainment (Activity) ──[Allocation]── Passenger
 Manage IFE System ──[FunctionalExchange]──► Use Entertainment
 ```
 

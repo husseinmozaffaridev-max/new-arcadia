@@ -16,7 +16,13 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
+import type { ElementLayout } from "../../../domain/entities/diagram";
+import {
+  ElementType,
+  type ElementTypeValue,
+} from "../../../domain/value-objects/element-type";
+import { includeArchitectureDetails } from "../../../ui/helpers/arch-canvas";
 import type { db as defaultDb } from "./client";
 import {
   diagrams,
@@ -30,7 +36,7 @@ type SeedIFEInput = {
   projectId: string;
 };
 
-type Database = typeof defaultDb;
+type Database = Pick<typeof defaultDb, "select" | "insert" | "delete">;
 type ModelRow = typeof models.$inferSelect;
 
 export async function seedIFEProject(input: SeedIFEInput, db: Database) {
@@ -868,7 +874,7 @@ export async function seedIFEProject(input: SeedIFEInput, db: Database) {
   // =========================================================================
   // 6. RELATIONSHIPS (PER LAYER)
   // =========================================================================
-  await db.insert(relationships).values([
+  const sampleRelationships: Array<typeof relationships.$inferInsert> = [
     // ─── OA Relationships ───
     {
       id: randomUUID(),
@@ -1357,7 +1363,126 @@ export async function seedIFEProject(input: SeedIFEInput, db: Database) {
       targetElementId: pa.compSwitchFirmware,
       properties: {},
     },
-  ]);
+  ];
+
+  const featureElements: Array<typeof elements.$inferInsert & { id: string }> =
+    [];
+  const architectureRelationships = sampleRelationships.flatMap(
+    (relationship) => {
+      const layer =
+        relationship.modelId === modelIds.sa
+          ? "SA"
+          : relationship.modelId === modelIds.la
+            ? "LA"
+            : relationship.modelId === modelIds.pa
+              ? "PA"
+              : "OA";
+      if (layer === "OA") {
+        return [
+          {
+            ...relationship,
+            type:
+              relationship.type === "OperationalExchange"
+                ? "CommunicationMean"
+                : relationship.type,
+          },
+        ];
+      }
+      const prefix =
+        layer === "SA" ? "System" : layer === "LA" ? "Logical" : "Physical";
+      const type =
+        relationship.type === "SystemExchange"
+          ? "ComponentExchange"
+          : relationship.type === "LogicalExchange" ||
+              relationship.type === "PhysicalExchange"
+            ? "FunctionalExchange"
+            : relationship.type;
+      const portKinds =
+        type === "FunctionalExchange"
+          ? ["FunctionOutputPort", "FunctionInputPort"]
+          : type === "ComponentExchange"
+            ? ["ComponentPort", "ComponentPort"]
+            : type === "PhysicalLink"
+              ? ["LinkPort", "LinkPort"]
+              : undefined;
+      if (!portKinds) return [{ ...relationship, type }];
+
+      const ports = [
+        relationship.sourceElementId,
+        relationship.targetElementId,
+      ].map((ownerId, index) => {
+        const portType = ElementType.from(prefix + portKinds[index]);
+        const port = {
+          id: randomUUID(),
+          modelId: relationship.modelId,
+          layer,
+          type: portType.value,
+          name: `${relationship.name} · ${index === 0 ? "Source" : "Target"}`,
+          parentId: ownerId,
+          properties: { status: "DRAFT" },
+        };
+        featureElements.push(port);
+        return port;
+      });
+      return [
+        {
+          ...relationship,
+          type,
+          sourceElementId: ports[0].id,
+          targetElementId: ports[1].id,
+        },
+      ];
+    },
+  );
+
+  const mediaInterface = randomUUID();
+  featureElements.push({
+    id: mediaInterface,
+    modelId: modelIds.la,
+    layer: "LA",
+    type: "LogicalInterface",
+    name: "Video Streaming Interface",
+    properties: { status: "DRAFT" },
+  });
+  architectureRelationships.push(
+    {
+      modelId: modelIds.la,
+      type: "ProvidedInterface",
+      name: "Provides Video Streaming",
+      sourceElementId: la.server,
+      targetElementId: mediaInterface,
+    },
+    {
+      modelId: modelIds.la,
+      type: "RequiredInterface",
+      name: "Requires Video Streaming",
+      sourceElementId: la.sdu,
+      targetElementId: mediaInterface,
+    },
+  );
+
+  const portOn = (ownerId: string, type: ElementTypeValue) =>
+    featureElements.find(
+      (port) => port.parentId === ownerId && port.type === type,
+    );
+  const componentPort = portOn(pa.compStreamService, "PhysicalComponentPort");
+  const physicalPort = portOn(pa.nodeServer, "PhysicalLinkPort");
+  if (componentPort && physicalPort) {
+    architectureRelationships.push({
+      modelId: modelIds.pa,
+      type: "PortAllocation",
+      name: "Streaming Ethernet Port Allocation",
+      sourceElementId: componentPort.id,
+      targetElementId: physicalPort.id,
+    });
+  }
+
+  await db.insert(elements).values(featureElements);
+  await db.insert(relationships).values(architectureRelationships);
+  const modelElements = await db
+    .select()
+    .from(elements)
+    .where(inArray(elements.modelId, Object.values(modelIds)));
 
   // =========================================================================
   // 7. TRACE LINKS (CROSS-LAYER REALIZATION)
@@ -1467,7 +1592,7 @@ export async function seedIFEProject(input: SeedIFEInput, db: Database) {
   // =========================================================================
   // 8. DIAGRAMS WITH COMPLETE CAPELLA LAYOUTS
   // =========================================================================
-  await db.insert(diagrams).values([
+  const sampleDiagrams: Array<typeof diagrams.$inferInsert> = [
     // ───────────────────────────────────────────────────────────────────────
     // OA DIAGRAMS
     // ───────────────────────────────────────────────────────────────────────
@@ -2200,7 +2325,26 @@ export async function seedIFEProject(input: SeedIFEInput, db: Database) {
         },
       ],
     },
-  ]);
+  ];
+  for (const diagram of sampleDiagrams) {
+    if (!["OAB", "SAB", "LAB", "PAB"].includes(diagram.type)) continue;
+    const layouts = (diagram.elementLayouts ?? []) as ElementLayout[];
+    if (diagram.type === "LAB") {
+      layouts.push({
+        elementId: mediaInterface,
+        position: { x: 800, y: 465 },
+        size: { width: 220, height: 65 },
+      });
+    }
+    diagram.elementLayouts = includeArchitectureDetails(
+      layouts,
+      modelElements.filter((element) => element.modelId === diagram.modelId),
+      architectureRelationships.filter(
+        (relationship) => relationship.modelId === diagram.modelId,
+      ),
+    );
+  }
+  await db.insert(diagrams).values(sampleDiagrams);
 
   return {
     models: modelIds,

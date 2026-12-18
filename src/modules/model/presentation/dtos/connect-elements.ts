@@ -5,6 +5,7 @@ import type { RelationshipTypeValue } from "../../domain/value-objects/relations
 
 export type ConnectElementsDTOProps = {
   modelId: string;
+  diagramId?: string;
   sourceElementId: string;
   targetElementId: string;
   relationshipType: RelationshipTypeValue;
@@ -15,6 +16,7 @@ export type ConnectElementsDTOProps = {
 
 export class ConnectElementsDTO {
   public readonly modelId: string;
+  public readonly diagramId?: string;
   public readonly sourceElementId: string;
   public readonly targetElementId: string;
   public readonly relationshipType: RelationshipTypeValue;
@@ -24,6 +26,7 @@ export class ConnectElementsDTO {
 
   private constructor(props: ConnectElementsDTOProps) {
     this.modelId = props.modelId;
+    this.diagramId = props.diagramId;
     this.sourceElementId = props.sourceElementId;
     this.targetElementId = props.targetElementId;
     this.relationshipType = props.relationshipType;
@@ -34,6 +37,7 @@ export class ConnectElementsDTO {
 
   static create(props: {
     modelId: string;
+    diagramId?: string;
     sourceElementId: string;
     targetElementId: string;
     relationshipType: RelationshipTypeValue;
@@ -43,6 +47,7 @@ export class ConnectElementsDTO {
   }): ConnectElementsDTO {
     return new ConnectElementsDTO({
       modelId: ConnectElementsDTO.validateModelId(props.modelId),
+      diagramId: props.diagramId,
       sourceElementId: ConnectElementsDTO.validateSourceElementId(
         props.sourceElementId,
       ),

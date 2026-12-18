@@ -5,6 +5,7 @@ import {
   duplicateNameMessage,
   isDuplicateName,
 } from "../../domain/policies/uniqueness";
+import { canOwnArchitecturePort } from "../../domain/relationships/rules";
 import type { IElementRepository } from "../ports/element";
 
 export type UpdateElementPayload = {
@@ -75,6 +76,9 @@ export class UpdateElementUseCase
 
       element.rename(payload.name);
 
+      if (element.type.isPort() && payload.parentId === null) {
+        throw new Error("A port requires an owning element");
+      }
       if (payload.parentId) {
         if (payload.parentId === element.id) {
           throw new Error("An element cannot contain itself");
@@ -90,7 +94,16 @@ export class UpdateElementUseCase
         ) {
           throw new Error("Parent element must be in the same model and layer");
         }
-        if (parent.type.isActor()) {
+        if (
+          element.type.isPort() &&
+          !canOwnArchitecturePort(element.type.value, parent.type.value)
+        ) {
+          throw new Error("This element cannot own the selected port type");
+        }
+        if (
+          parent.type.isPort() ||
+          (parent.type.isActor() && !element.type.isPort())
+        ) {
           throw new Error(
             "Actors cannot be decomposed or contain child elements",
           );

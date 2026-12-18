@@ -1,11 +1,14 @@
 "use server";
 
+import { updateTag } from "next/cache";
+
 import { withAuth } from "@/modules/auth/presentation/with-auth";
 import {
   type ConnectElementsResponse,
   ConnectElementsUseCase,
 } from "../../application/use-cases/connect-elements";
 import {
+  diagramRepository,
   elementRepository,
   relationshipRepository,
 } from "../../infrastructure/persistence/drizzle/repositories";
@@ -24,6 +27,7 @@ export const connectElements = withAuth(
     const connectElementsUseCase = new ConnectElementsUseCase(
       elementRepository,
       relationshipRepository,
+      diagramRepository,
     );
 
     const response = await connectElementsUseCase.execute({
@@ -31,6 +35,7 @@ export const connectElements = withAuth(
       context: { token },
     });
 
+    updateTag(`get-relationships-by-model-id-${response.modelId}`);
     return response;
   },
 );

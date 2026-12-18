@@ -45,6 +45,18 @@ export class ConnectionPolicy {
     }
   }
 
+  static usesPortEndpoints(type: RelationshipTypeValue): boolean {
+    return (
+      type === "FunctionalExchange" ||
+      type === "ComponentExchange" ||
+      type === "PhysicalLink"
+    );
+  }
+
+  static usesInterfaceContract(type: RelationshipTypeValue): boolean {
+    return type === "ProvidedInterface" || type === "RequiredInterface";
+  }
+
   static getAllowedTypes(
     sourceType: string | ElementType,
     targetType: string | ElementType,

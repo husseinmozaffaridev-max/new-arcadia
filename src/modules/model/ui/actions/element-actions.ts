@@ -61,13 +61,15 @@ export type NewElementAction = ElementTypeInfo & {
 
 /** Element types creatable on a layer, ready to render as menu items. */
 export function getNewElementActions(layer: LayerValue): NewElementAction[] {
-  return getElementTypesForLayer(layer).map((info) => {
-    const visual = getElementVisual(info.value);
-    return {
-      ...info,
-      icon: getElementTypeIcon(info.value),
-      strokeColor: visual.strokeColor,
-      fillColor: visual.fillColor,
-    };
-  });
+  return getElementTypesForLayer(layer)
+    .filter((info) => info.category !== "port")
+    .map((info) => {
+      const visual = getElementVisual(info.value);
+      return {
+        ...info,
+        icon: getElementTypeIcon(info.value),
+        strokeColor: visual.strokeColor,
+        fillColor: visual.fillColor,
+      };
+    });
 }

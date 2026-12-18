@@ -18,9 +18,7 @@ async function main() {
     console.log(`  - LA: ${result.models.la}`);
     console.log(`  - PA: ${result.models.pa}`);
     console.log(`\n✓ Seed completed successfully!`);
-    console.log(`  - 18 Diagrams matching Capella reference model`);
-    console.log(`  - 61 Elements across 4 layers`);
-    console.log(`  - 52 Relationships & Allocations`);
+    console.log("  - 18 editable diagrams based on the Capella sample");
     console.log(`  - Traceability realization links\n`);
     process.exit(0);
   } catch (error) {

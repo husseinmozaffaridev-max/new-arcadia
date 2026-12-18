@@ -1,3 +1,4 @@
+import { and, eq, inArray, or } from "drizzle-orm";
 import type {
   CreateElementPayload,
   FindChildElementsQuery,
@@ -13,7 +14,7 @@ import {
   type ElementProperties,
   ModelElement,
 } from "@/modules/model/domain/entities/element";
-import { eq } from "drizzle-orm";
+import { ElementType } from "@/modules/model/domain/value-objects/element-type";
 import { db } from "../client";
 import { elements } from "../schemas/element";
 
@@ -141,7 +142,20 @@ export class DrizzleElementRepository implements IElementRepository {
   }
 
   async removeElement(payload: RemoveElementPayload): Promise<boolean> {
-    const result = await db.delete(elements).where(eq(elements.id, payload.id));
+    const portTypes = ElementType.all()
+      .filter((type) => type.isPort())
+      .map((type) => type.value);
+    const result = await db
+      .delete(elements)
+      .where(
+        or(
+          eq(elements.id, payload.id),
+          and(
+            eq(elements.parentId, payload.id),
+            inArray(elements.type, portTypes),
+          ),
+        ),
+      );
     return (result?.rowCount ?? 0) > 0;
   }
 }

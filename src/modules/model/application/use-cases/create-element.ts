@@ -3,6 +3,7 @@ import { resolveErrorMessage } from "@/modules/shared/utils/resolve-error-messag
 import type { ElementProperties } from "../../domain/entities/element";
 import { SHORT_NAME_MAX_LENGTH } from "../../domain/policies/naming";
 import { findAvailableCountedName } from "../../domain/policies/uniqueness";
+import { canOwnArchitecturePort } from "../../domain/relationships/rules";
 import {
   ElementType,
   type ElementTypeValue,
@@ -64,6 +65,9 @@ export class CreateElementUseCase
       }
 
       const elementType = ElementType.from(payload.type);
+      if (elementType.isPort() && !payload.parentId) {
+        throw new Error("A port requires an owning element");
+      }
       if (payload.parentId) {
         const parent = await this.elementRepository.findElementById({
           id: payload.parentId,
@@ -73,7 +77,16 @@ export class CreateElementUseCase
         if (!parent.layer.equals(layer) || parent.modelId !== payload.modelId) {
           throw new Error("Parent element must be in the same model and layer");
         }
-        if (parent.type.isActor()) {
+        if (
+          elementType.isPort() &&
+          !canOwnArchitecturePort(elementType.value, parent.type.value)
+        ) {
+          throw new Error("This element cannot own the selected port type");
+        }
+        if (
+          parent.type.isPort() ||
+          (parent.type.isActor() && !elementType.isPort())
+        ) {
           throw new Error(
             "Actors cannot be decomposed or contain child elements",
           );

@@ -2,6 +2,7 @@
 
 export type RelationshipTypeValue =
   | "Allocation"
+  | "PortAllocation"
   | "OperationalExchange"
   | "CommunicationMean"
   | "InvolvementLink"
@@ -55,6 +56,18 @@ export const RELATIONSHIP_DEFINITIONS: Record<
   RelationshipDefinition
 > = {
   // ─── Connections (same layer) ──────────────────────────────────────────────
+  PortAllocation: {
+    value: "PortAllocation",
+    kind: "connection",
+    label: "Port Allocation",
+    labelFa: "تخصیص پورت",
+    noun: "port allocation",
+    nounFa: "تخصیص پورت",
+    forward: "is allocated to",
+    forwardFa: "تخصیص می‌یابد به",
+    reverse: "allocates",
+    reverseFa: "تخصیص می‌دهد",
+  },
   Allocation: {
     value: "Allocation",
     kind: "connection",

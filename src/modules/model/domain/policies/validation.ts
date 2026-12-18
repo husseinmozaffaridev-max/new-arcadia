@@ -1,3 +1,4 @@
+import { canOwnArchitecturePort, TRACE_RULES } from "../relationships/rules";
 import { ElementType } from "../value-objects/element-type";
 import { Layer, type LayerValue } from "../value-objects/layer";
 import { RelationshipType } from "../value-objects/relationship-type";
@@ -44,10 +45,6 @@ type ValidationContext = {
     type: string;
   }>;
 };
-
-function elementKey(el: { id: string; layer: string; type: string }) {
-  return `${el.layer}:${el.type}:${el.id}`;
-}
 
 /**
  * ValidationPolicy
@@ -234,10 +231,9 @@ export class ValidationPolicy {
     if (epbsElements.length > 0) {
       const traceLinksBySource = new Map<string, typeof ctx.traceLinks>();
       for (const trace of ctx.traceLinks) {
-        if (!traceLinksBySource.has(trace.sourceElementId)) {
-          traceLinksBySource.set(trace.sourceElementId, []);
-        }
-        traceLinksBySource.get(trace.sourceElementId)!.push(trace);
+        const outgoing = traceLinksBySource.get(trace.sourceElementId) ?? [];
+        outgoing.push(trace);
+        traceLinksBySource.set(trace.sourceElementId, outgoing);
       }
 
       for (const el of epbsElements) {
@@ -271,10 +267,9 @@ export class ValidationPolicy {
       );
       const relationshipsBySource = new Map<string, typeof ctx.relationships>();
       for (const rel of ctx.relationships) {
-        if (!relationshipsBySource.has(rel.sourceElementId)) {
-          relationshipsBySource.set(rel.sourceElementId, []);
-        }
-        relationshipsBySource.get(rel.sourceElementId)!.push(rel);
+        const outgoing = relationshipsBySource.get(rel.sourceElementId) ?? [];
+        outgoing.push(rel);
+        relationshipsBySource.set(rel.sourceElementId, outgoing);
       }
 
       for (const iface of interfaces) {
@@ -326,10 +321,67 @@ export class ValidationPolicy {
     // ── Rule 5: Parent-child consistency ───────────────────────────────────
     const elementById = new Map(ctx.elements.map((e) => [e.id, e]));
 
+    const realizedToOA = new Set(
+      ctx.traceLinks
+        .filter((trace) => {
+          if (
+            trace.type !== "Realization" ||
+            trace.sourceLayer !== "SA" ||
+            trace.targetLayer !== "OA"
+          )
+            return false;
+          const source = elementById.get(trace.sourceElementId);
+          const target = elementById.get(trace.targetElementId);
+          return (
+            source?.layer === "SA" &&
+            target?.layer === "OA" &&
+            TRACE_RULES.some(
+              (rule) =>
+                rule.type === "Realization" &&
+                rule.sourceLayer.value === "SA" &&
+                rule.targetLayer.value === "OA" &&
+                rule.sourceTypes.some((type) => type === source.type) &&
+                rule.targetTypes.some((type) => type === target.type),
+            )
+          );
+        })
+        .map((trace) => trace.sourceElementId),
+    );
+
     // ── Rule 5b: Actor interactions must use a valid relation ────────────
     for (const rel of ctx.relationships) {
       const source = elementById.get(rel.sourceElementId);
       const target = elementById.get(rel.targetElementId);
+      const sourceType = source && ElementType.tryFrom(source.type);
+      const targetType = target && ElementType.tryFrom(target.type);
+      if (
+        source &&
+        target &&
+        sourceType &&
+        targetType &&
+        (sourceType.isPort() ||
+          targetType.isPort() ||
+          rel.type === "DeploymentLink") &&
+        (source.modelId !== target.modelId ||
+          source.id === target.id ||
+          !ConnectionPolicy.isAllowed(
+            sourceType,
+            targetType,
+            RelationshipType.from(rel.type),
+          ))
+      ) {
+        issues.push({
+          id: nextId(),
+          severity: "error",
+          rule: "invalid-architecture-endpoints",
+          message: `"${rel.type}" cannot connect "${source.name}" to "${target.name}"`,
+          elementId: source.id,
+          elementName: source.name,
+          elementType: source.type,
+          relationshipId: rel.id,
+          layer: source.layer as LayerValue,
+        });
+      }
       if (
         source &&
         target &&
@@ -356,8 +408,45 @@ export class ValidationPolicy {
     }
 
     for (const el of ctx.elements) {
+      const type = ElementType.tryFrom(el.type);
+      if (
+        el.layer === "SA" &&
+        (el.type === "SystemActor" || el.type === "SystemCapability") &&
+        !realizedToOA.has(el.id)
+      ) {
+        issues.push({
+          id: nextId(),
+          severity: "warning",
+          rule: "missing-operational-realization",
+          message: `"${el.name}" has no realization to a compatible Operational Analysis element`,
+          elementId: el.id,
+          elementName: el.name,
+          elementType: el.type,
+          layer: "SA",
+        });
+      }
+      const parent = el.parentId ? elementById.get(el.parentId) : undefined;
+      const parentType = parent && ElementType.tryFrom(parent.type);
+      if (
+        type?.isPort() &&
+        (!parent ||
+          !parentType ||
+          parent.layer !== el.layer ||
+          parent.modelId !== el.modelId ||
+          !canOwnArchitecturePort(type.value, parentType.value))
+      ) {
+        issues.push({
+          id: nextId(),
+          severity: "error",
+          rule: "invalid-port-owner",
+          message: `Port "${el.name}" needs a compatible owner in the same model and layer`,
+          elementId: el.id,
+          elementName: el.name,
+          elementType: el.type,
+          layer: el.layer as LayerValue,
+        });
+      }
       if (el.parentId) {
-        const parent = elementById.get(el.parentId);
         const isOperationalActorInEntity =
           el.type === "OperationalActor" &&
           el.layer === "OA" &&
@@ -397,7 +486,7 @@ export class ValidationPolicy {
             elementType: el.type,
             layer: el.layer as LayerValue,
           });
-        } else if (parent.type.endsWith("Actor")) {
+        } else if (parent.type.endsWith("Actor") && !type?.isPort()) {
           issues.push({
             id: nextId(),
             severity: "error",
