@@ -36,7 +36,10 @@ export class UpdateElementDTO {
   }): UpdateElementDTO {
     return new UpdateElementDTO({
       id: UpdateElementDTO.validateId(props.id),
-      name: UpdateElementDTO.validateName(props.name),
+      name:
+        props.name === "" && props.properties?.controlKind !== undefined
+          ? ""
+          : UpdateElementDTO.validateName(props.name),
       description: UpdateElementDTO.validateDescription(props.description),
       parentId: props.parentId,
       properties: UpdateElementDTO.validateProperties(props.properties),

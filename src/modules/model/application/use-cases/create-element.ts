@@ -112,6 +112,13 @@ export class CreateElementUseCase
         }
       }
 
+      if (
+        ["PhysicalPart", "PhysicalNodePart", "PhysicalActorPart"].includes(
+          payload.type,
+        )
+      )
+        throw new Error("Create a part from its component definition");
+
       const siblings = await this.elementRepository.findElementsByModelId({
         modelId: payload.modelId,
       });

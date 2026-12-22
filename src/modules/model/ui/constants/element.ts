@@ -35,21 +35,54 @@ const INTERFACE_VISUAL: ElementVisualSpec = {
 };
 
 export const ELEMENT_VISUAL: Record<ElementTypeValue, ElementVisualSpec> = {
+  SystemExchangeCategory: INTERFACE_VISUAL,
+  PhysicalControlNode: INTERFACE_VISUAL,
+  PhysicalPath: INTERFACE_VISUAL,
+  PhysicalReferenceElement: INTERFACE_VISUAL,
+
+  LogicalReferenceElement: INTERFACE_VISUAL,
+
+  SystemReferenceElement: INTERFACE_VISUAL,
+
+  OperationalReferenceElement: INTERFACE_VISUAL,
+
+  PhysicalConstraint: INTERFACE_VISUAL,
+  PhysicalMode: INTERFACE_VISUAL,
+  PhysicalState: INTERFACE_VISUAL,
+
+  LogicalConstraint: INTERFACE_VISUAL,
+  LogicalMode: INTERFACE_VISUAL,
+  LogicalState: INTERFACE_VISUAL,
+
+  SystemConstraint: INTERFACE_VISUAL,
+  SystemMode: INTERFACE_VISUAL,
+  SystemState: INTERFACE_VISUAL,
+
+  OperationalConstraint: INTERFACE_VISUAL,
+  OperationalMode: INTERFACE_VISUAL,
+  OperationalState: INTERFACE_VISUAL,
+
   SystemFunctionInputPort: PORT_VISUAL,
   SystemFunctionOutputPort: PORT_VISUAL,
   SystemComponentPort: PORT_VISUAL,
   SystemLinkPort: PORT_VISUAL,
   SystemInterface: INTERFACE_VISUAL,
+  SystemFunctionalChain: INTERFACE_VISUAL,
+  SystemExchangeItem: INTERFACE_VISUAL,
   LogicalFunctionInputPort: PORT_VISUAL,
   LogicalFunctionOutputPort: PORT_VISUAL,
   LogicalComponentPort: PORT_VISUAL,
   LogicalLinkPort: PORT_VISUAL,
   LogicalInterface: INTERFACE_VISUAL,
+  LogicalFunctionalChain: INTERFACE_VISUAL,
+  LogicalExchangeItem: INTERFACE_VISUAL,
   PhysicalFunctionInputPort: PORT_VISUAL,
   PhysicalFunctionOutputPort: PORT_VISUAL,
   PhysicalComponentPort: PORT_VISUAL,
   PhysicalLinkPort: PORT_VISUAL,
   PhysicalInterface: INTERFACE_VISUAL,
+  PhysicalFunctionalChain: INTERFACE_VISUAL,
+  PhysicalExchangeItem: INTERFACE_VISUAL,
   OperationalRole: {
     shape: "rounded-rectangle",
     fillColor: "#E0F2FE",
@@ -164,6 +197,14 @@ export const ELEMENT_VISUAL: Record<ElementTypeValue, ElementVisualSpec> = {
     strokeColor: "#1E8449",
   },
   // ─── PA ───────────────────────────────────────────────────────────────────
+  PhysicalNodePart: INTERFACE_VISUAL,
+  PhysicalActorPart: INTERFACE_VISUAL,
+  PhysicalPart: {
+    shape: "rectangle",
+    fillColor: "#EDE9FE",
+    fillColorDark: "#4C1D95",
+    strokeColor: "#8B5CF6",
+  },
   PhysicalComponent: {
     shape: "rectangle",
     fillColor: "#D2B4DE",

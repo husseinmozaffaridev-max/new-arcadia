@@ -24,6 +24,7 @@ function toEntity(row: MessageRow): SequenceMessage {
     targetLifelineId: row.targetLifelineId,
     executionOrder: row.executionOrder,
     exchangedItemId: row.exchangedItemId,
+    exchangeRelationshipId: row.exchangeRelationshipId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   });
@@ -71,6 +72,8 @@ export class DrizzleMessageRepository implements IMessageRepository {
     const now = new Date();
     const updateData: Record<string, unknown> = { updatedAt: now };
 
+    if (payload.exchangeRelationshipId !== undefined)
+      updateData.exchangeRelationshipId = payload.exchangeRelationshipId;
     if (payload.name !== undefined) {
       updateData.name = payload.name;
     }

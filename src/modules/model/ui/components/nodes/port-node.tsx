@@ -19,9 +19,9 @@ export const PortNode = memo(function PortNode({
       <Handle
         type="source"
         position={output || physical ? Position.Right : Position.Left}
-        isConnectable={canEdit}
+        isConnectable={canEdit && !data.deploymentOccurrenceId}
         isConnectableStart={!input}
-        isConnectableEnd={!output}
+        isConnectableEnd
         className="!inset-0 !size-full !translate-x-0 !translate-y-0 !rounded-none !border-0 !bg-transparent"
       />
     </div>

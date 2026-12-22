@@ -19,6 +19,7 @@ export type GetMessagesByScenarioIdResponse = Array<{
   sourceLifelineId: string;
   targetLifelineId: string;
   executionOrder: number;
+  exchangeRelationshipId: string | null;
   exchangedItemId: string | null;
   createdAt: string;
   updatedAt: string;

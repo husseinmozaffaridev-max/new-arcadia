@@ -1,3 +1,4 @@
+import type { RelationshipProperties } from "../../domain/entities/relationship";
 import type { RelationshipTypeValue } from "../../domain/relationships/definitions";
 import type { LayerValue } from "./layer";
 
@@ -18,6 +19,7 @@ export type Relationship = {
   targetElementId: string;
   name: string;
   description?: string;
+  properties?: RelationshipProperties;
   createdAt: string;
   updatedAt: string;
 };

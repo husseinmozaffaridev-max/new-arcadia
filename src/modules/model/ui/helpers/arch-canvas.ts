@@ -1,4 +1,6 @@
 import type { Edge, Node, XYPosition } from "@xyflow/react";
+import type { RelationshipProperties } from "../../domain/entities/relationship";
+import { isControlKind } from "../../domain/policies/chain-graph";
 import {
   canNestOnDiagram,
   getDiagramVisibleRelationshipTypes,
@@ -16,6 +18,14 @@ import type { RelationshipTypeValue } from "../types/relationship";
 
 export type ArchCanvasNode = Node<ElementNodeData>;
 
+function occurrencePortId(deploymentId: string, portId: string): string {
+  return `${deploymentOccurrenceNodeId(deploymentId)}:${portId}`;
+}
+
+function deploymentOccurrenceNodeId(relationshipId: string): string {
+  return `deployment:${relationshipId}`;
+}
+
 const DEFAULT_NODE_SIZE = { width: 160, height: 60 };
 
 /**
@@ -27,12 +37,14 @@ export function buildArchNodes(
   modelId: string,
   diagramType?: string,
   relationships: ReadonlyArray<{
+    id?: string;
     type: string;
     sourceElementId: string;
     targetElementId: string;
   }> = [],
 ): ArchCanvasNode[] {
   const layoutMap = new Map(elementLayouts.map((l) => [l.elementId, l]));
+  const elementsById = new Map(elements.map((element) => [element.id, element]));
 
   const displayParents = new Map<string, string>();
   if (isArchitectureBlank(diagramType)) {
@@ -64,10 +76,13 @@ export function buildArchNodes(
       if (!layout) return null;
 
       const parentElement = el.parentId
-        ? elements.find((p) => p.id === el.parentId)
+        ? elementsById.get(el.parentId)
         : undefined;
       const port = getElementTypeInfo(el.type).category === "port";
       const displayedParent = displayParents.get(el.id);
+      const imported = typeof el.properties?.capellaSemanticId === "string";
+      const sourceRecord = el.properties?.capellaRecord as { attributes?: { kind?: string } } | undefined;
+      const controlKind = el.properties?.controlKind ?? sourceRecord?.attributes?.kind;
 
       const canNest =
         diagramType && parentElement
@@ -83,7 +98,7 @@ export function buildArchNodes(
 
       const effectiveParentId =
         displayedParent ??
-        (canNest &&
+        ((canNest || imported) &&
         !isTreeBreakdown &&
         el.parentId &&
         layoutMap.has(el.parentId)
@@ -92,13 +107,14 @@ export function buildArchNodes(
 
       return {
         id: el.id,
-        width: port ? 14 : layout.size.width,
+        width: port && !imported ? 14 : layout.size.width,
         type: getNodeTypeForElement(el.type),
         position: effectiveParentId ? { x: 0, y: 0 } : layout.position,
         parentId: effectiveParentId,
         extent: effectiveParentId && !port ? ("parent" as const) : undefined,
         draggable: port ? false : undefined,
-        height: port ? 14 : layout.size.height,
+        height: port && !imported ? 14 : layout.size.height,
+        hidden: layout.hidden,
         zIndex: port ? 4 : effectiveParentId ? 1 : 0,
         data: {
           name: el.name,
@@ -106,6 +122,7 @@ export function buildArchNodes(
           status: el.status,
           modelId,
           elementType: el.type,
+          ...(el.type === "PhysicalControlNode" && isControlKind(controlKind) && { controlKind }),
           description: el.description,
           parentId: el.parentId,
         },
@@ -127,7 +144,12 @@ export function buildArchNodes(
           layoutMap.get(node.data.elementId)?.position ?? node.position;
         const x = childAbs.x - parentAbs.x;
         const y = childAbs.y - parentAbs.y;
-        if (node.type === "port-node") {
+        if (
+          typeof elementsById.get(node.id)?.properties?.capellaSemanticId ===
+          "string"
+        ) {
+          node.position = { x, y };
+        } else if (node.type === "port-node") {
           const type = node.data.elementType;
           const side = type.endsWith("InputPort")
             ? "left"
@@ -184,8 +206,72 @@ export function buildArchNodes(
     )
       continue;
     const owner = nodesById.get(node.parentId);
-    if (owner) node.position.x = (owner.width ?? 160) - 7;
+    if (owner && !elementsById.get(node.id)?.properties?.capellaSemanticId) {
+      node.position.x = (owner.width ?? 160) - 7;
+    }
   }
+  if (diagramType === "PAB") {
+    const originalDeployments = new Set<string>();
+    for (const {
+      id,
+      type,
+      sourceElementId,
+      targetElementId,
+    } of relationships) {
+      if (type !== "DeploymentLink") continue;
+      const source = nodesById.get(sourceElementId);
+      const host = nodesById.get(targetElementId);
+      if (!source || !host || source.id === host.id) continue;
+      if (source.parentId === host.id && !originalDeployments.has(source.id)) {
+        originalDeployments.add(source.id);
+        continue;
+      }
+      if (!id) continue;
+      const relativePosition = { x: 14, y: Math.max(34, host.height ?? 60) };
+      const width = Math.max(
+        148,
+        Math.min(source.width ?? 160, (host.width ?? 160) - 28),
+      );
+      const ports = nodes.filter(
+        (node) => node.parentId === source.id && node.type === "port-node",
+      );
+      const height = Math.max(50, ...ports.map((node) => node.position.y + 21));
+      host.width = Math.max(host.width ?? 160, width + 28);
+      host.height = relativePosition.y + height + 12;
+      nodes.push({
+        id: deploymentOccurrenceNodeId(id),
+        type: "deployment-occurrence-node",
+        position: relativePosition,
+        parentId: host.id,
+        extent: "parent",
+        width,
+        height,
+        draggable: false,
+        deletable: false,
+        selectable: false,
+        connectable: false,
+        zIndex: 2,
+        data: { ...source.data, deploymentOccurrenceId: id },
+      });
+      for (const port of ports) {
+        nodes.push({
+          ...port,
+          id: occurrencePortId(id, port.id),
+          parentId: deploymentOccurrenceNodeId(id),
+          position: {
+            x: port.position.x < 0 ? -7 : width - 7,
+            y: port.position.y,
+          },
+          draggable: false,
+          deletable: false,
+          selectable: false,
+          connectable: false,
+          data: { ...port.data, deploymentOccurrenceId: id },
+        });
+      }
+    }
+  }
+
   // React Flow requires parent nodes to appear before their children in the array.
   return sortNodesParentsFirst(nodes);
 }
@@ -321,6 +407,7 @@ export function buildArchEdges(
     name: string;
     type: string;
     description?: string;
+    properties?: RelationshipProperties;
     sourceElementId: string;
     targetElementId: string;
   }>,
@@ -347,11 +434,35 @@ export function buildArchEdges(
       ? (element.parentId ?? id)
       : id;
   };
+  const deploymentsById = new Map(
+    relationships
+      .filter((relationship) => relationship.type === "DeploymentLink")
+      .map((relationship) => [relationship.id, relationship]),
+  );
+  const contextualEndpoint = (id: string, deploymentId?: string | null) => {
+    if (diagramType !== "PAB" || !deploymentId) return endpointOnCanvas(id);
+    const deployment = deploymentsById.get(deploymentId);
+    if (!deployment || !nodeIds.has(deployment.targetElementId)) return "";
+    const occurrence = deploymentOccurrenceNodeId(deploymentId);
+    if (!nodeIds.has(occurrence)) return endpointOnCanvas(id);
+    const port = occurrencePortId(deploymentId, id);
+    return nodeIds.has(port) ? port : occurrence;
+  };
   const edges: ArchCanvasEdge[] = relationships
     .map((rel) => ({
       ...rel,
-      sourceElementId: endpointOnCanvas(rel.sourceElementId),
-      targetElementId: endpointOnCanvas(rel.targetElementId),
+      sourceElementId:
+        rel.type === "DeploymentLink" &&
+        nodeIds.has(deploymentOccurrenceNodeId(rel.id))
+          ? deploymentOccurrenceNodeId(rel.id)
+          : contextualEndpoint(
+              rel.sourceElementId,
+              rel.properties?.sourceDeploymentId,
+            ),
+      targetElementId: contextualEndpoint(
+        rel.targetElementId,
+        rel.properties?.targetDeploymentId,
+      ),
     }))
     .filter(
       (rel) =>
@@ -360,15 +471,19 @@ export function buildArchEdges(
         nodeIds.has(rel.sourceElementId) &&
         nodeIds.has(rel.targetElementId) &&
         (!allowedRelTypes ||
-          allowedRelTypes.has(rel.type as RelationshipTypeValue)),
+          rel.properties?.capellaSemanticId || allowedRelTypes.has(rel.type as RelationshipTypeValue)),
     )
     .map((rel) => ({
       id: rel.id,
       type: "architecture-edge" as const,
       source: rel.sourceElementId,
       target: rel.targetElementId,
+      hidden: rel.properties?.capellaHidden === true,
       data: {
         name: rel.name,
+        ...(typeof rel.properties?.capellaType === "string"
+          ? { capellaType: rel.properties.capellaType }
+          : {}),
         modelId,
         relationshipId: rel.id,
         relationshipType: rel.type as RelationshipTypeValue,
@@ -432,8 +547,13 @@ function parseNodeDim(val: unknown): number | undefined {
 export function nodesToArchLayouts(
   nodes: Array<{
     id?: string;
+    hidden?: boolean;
     position: XYPosition;
-    data: { elementId: string; parentId?: string | null };
+    data: {
+      elementId: string;
+      parentId?: string | null;
+      deploymentOccurrenceId?: string;
+    };
     parentId?: string;
     width?: number;
     height?: number;
@@ -443,41 +563,44 @@ export function nodesToArchLayouts(
 ): ElementLayout[] {
   const nodesById = new Map(nodes.map((n) => [n.id ?? n.data.elementId, n]));
 
-  return nodes.map((node) => {
-    let absX = node.position.x;
-    let absY = node.position.y;
-    let current = node;
-    const visited = new Set<string>();
+  return nodes
+    .filter((node) => !node.data.deploymentOccurrenceId)
+    .map((node) => {
+      let absX = node.position.x;
+      let absY = node.position.y;
+      let current = node;
+      const visited = new Set<string>();
 
-    while (current.parentId && !visited.has(current.parentId)) {
-      visited.add(current.parentId);
-      const parent = nodesById.get(current.parentId);
-      if (!parent) break;
-      absX += parent.position.x;
-      absY += parent.position.y;
-      current = parent;
-    }
+      while (current.parentId && !visited.has(current.parentId)) {
+        visited.add(current.parentId);
+        const parent = nodesById.get(current.parentId);
+        if (!parent) break;
+        absX += parent.position.x;
+        absY += parent.position.y;
+        current = parent;
+      }
 
-    const width =
-      parseNodeDim(node.width) ??
-      parseNodeDim(node.style?.width) ??
-      parseNodeDim(node.measured?.width) ??
-      DEFAULT_NODE_SIZE.width;
-    const height =
-      parseNodeDim(node.height) ??
-      parseNodeDim(node.style?.height) ??
-      parseNodeDim(node.measured?.height) ??
-      DEFAULT_NODE_SIZE.height;
+      const width =
+        parseNodeDim(node.width) ??
+        parseNodeDim(node.style?.width) ??
+        parseNodeDim(node.measured?.width) ??
+        DEFAULT_NODE_SIZE.width;
+      const height =
+        parseNodeDim(node.height) ??
+        parseNodeDim(node.style?.height) ??
+        parseNodeDim(node.measured?.height) ??
+        DEFAULT_NODE_SIZE.height;
 
-    return {
-      position: { x: absX, y: absY },
-      elementId: node.data.elementId,
-      size: {
-        width,
-        height,
-      },
-    };
-  });
+      return {
+        position: { x: absX, y: absY },
+        elementId: node.data.elementId,
+        ...(node.hidden === undefined ? {} : { hidden: node.hidden }),
+        size: {
+          width,
+          height,
+        },
+      };
+    });
 }
 
 /**

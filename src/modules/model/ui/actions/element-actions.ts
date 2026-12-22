@@ -62,7 +62,13 @@ export type NewElementAction = ElementTypeInfo & {
 /** Element types creatable on a layer, ready to render as menu items. */
 export function getNewElementActions(layer: LayerValue): NewElementAction[] {
   return getElementTypesForLayer(layer)
-    .filter((info) => info.category !== "port")
+    .filter(
+      (info) =>
+        info.category !== "port" &&
+        !["PhysicalPart", "PhysicalNodePart", "PhysicalActorPart"].includes(
+          info.value,
+        ),
+    )
     .map((info) => {
       const visual = getElementVisual(info.value);
       return {

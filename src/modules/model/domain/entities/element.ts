@@ -1,4 +1,6 @@
 import { Entity } from "@/modules/shared/domain/entity";
+import type { ChainGraph, ControlKind } from "../policies/chain-graph";
+import type { ExchangeItemPayload } from "../policies/exchange-item-payload";
 import { ElementType } from "../value-objects/element-type";
 import { Layer } from "../value-objects/layer";
 
@@ -9,6 +11,13 @@ export type ElementProperties = {
   stereotype?: string;
   portDirection?: "IN" | "OUT" | "INOUT";
   availableInModes?: string[];
+  exchangePath?: string[];
+  chainGraph?: ChainGraph;
+  controlKind?: ControlKind;
+  partDefinitionId?: string;
+  definitionPortId?: string;
+  exchangeItemPayload?: ExchangeItemPayload;
+  exchangeItemIds?: string[];
   [key: string]: unknown;
 };
 

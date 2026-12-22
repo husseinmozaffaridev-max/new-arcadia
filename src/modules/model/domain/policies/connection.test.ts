@@ -336,12 +336,21 @@ describe("Capella Architecture Blank port connections", () => {
       expect(connect(source, target, "FunctionalExchange")).toBe(true);
       expect(connect(target, source, "FunctionalExchange")).toBe(false);
       expect(connect(source, source, "FunctionalExchange")).toBe(false);
-      expect(connect(source, `${layer}ComponentPort`, "PortAllocation")).toBe(
+      expect(connect(`${layer}ComponentPort`, source, "PortAllocation")).toBe(
         true,
       );
+      expect(connect(`${layer}ComponentPort`, target, "PortAllocation")).toBe(
+        true,
+      );
+      expect(connect(source, `${layer}ComponentPort`, "PortAllocation")).toBe(
+        false,
+      );
+      expect(
+        connect(`${layer}LinkPort`, `${layer}ComponentPort`, "PortAllocation"),
+      ).toBe(true);
       expect(
         connect(`${layer}ComponentPort`, `${layer}LinkPort`, "PortAllocation"),
-      ).toBe(true);
+      ).toBe(false);
     },
   );
 

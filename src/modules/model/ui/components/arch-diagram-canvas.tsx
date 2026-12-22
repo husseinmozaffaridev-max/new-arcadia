@@ -46,6 +46,7 @@ export function ArchDiagramCanvas({
     description: el.description,
     parentId: el.parentId,
     status: el.properties.status,
+    properties: el.properties,
   }));
 
   const typedRelationships: Relationship[] = (relationships ?? []).map(
@@ -57,6 +58,7 @@ export function ArchDiagramCanvas({
       targetElementId: rel.targetElementId,
       name: rel.name,
       description: rel.description,
+      properties: rel.properties,
       createdAt: rel.createdAt,
       updatedAt: rel.updatedAt,
     }),

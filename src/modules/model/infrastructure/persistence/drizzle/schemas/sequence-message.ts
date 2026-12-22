@@ -1,12 +1,13 @@
 import {
+  integer,
   pgTable,
   timestamp,
   uuid,
   varchar,
-  integer,
 } from "drizzle-orm/pg-core";
-import { scenarios } from "./scenario";
 import { scenarioLifelines } from "./lifeline";
+import { relationships } from "./relationship";
+import { scenarios } from "./scenario";
 
 export const scenarioMessages = pgTable("scenario_messages", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -22,6 +23,10 @@ export const scenarioMessages = pgTable("scenario_messages", {
     .references(() => scenarioLifelines.id, { onDelete: "cascade" })
     .notNull(),
   executionOrder: integer("execution_order").notNull(),
+  exchangeRelationshipId: uuid("exchange_relationship_id").references(
+    () => relationships.id,
+    { onDelete: "set null" },
+  ),
   exchangedItemId: varchar("exchanged_item_id", { length: 255 }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()

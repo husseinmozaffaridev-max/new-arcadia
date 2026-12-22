@@ -17,6 +17,10 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/shallow";
+import {
+  CHAIN_CONTROLS,
+  isControlKind,
+} from "../../domain/policies/chain-graph";
 import { Badge } from "@/modules/shared/ui/components/ui/badge";
 import { Button } from "@/modules/shared/ui/components/ui/button";
 import { Input } from "@/modules/shared/ui/components/ui/input";
@@ -219,6 +223,31 @@ function NodeProperties({ projectId, node }: NodeProperties) {
     <>
       <div className="flex flex-col gap-4">
         <ElementShape label={elementType.label} type={elementType.value} />
+        {"controlKind" in node.data && node.data.controlKind && (
+          <label className="flex items-center justify-between gap-2 text-sm">
+            Control kind
+            <select
+              value={node.data.controlKind}
+              disabled={!canEdit || updateElement.isPending}
+              onChange={(event) => {
+                const controlKind = event.target.value;
+                if (!isControlKind(controlKind)) return;
+                updateElement.mutate(
+                  {
+                    id: node.data.elementId,
+                    name: node.data.name,
+                    properties: { status: node.data.status, controlKind },
+                  },
+                  { onError: ({ message }) => toast.error(message) },
+                );
+              }}
+            >
+              {CHAIN_CONTROLS.map((kind) => (
+                <option key={kind}>{kind}</option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground">Status:</span>

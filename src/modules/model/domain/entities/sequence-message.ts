@@ -8,6 +8,7 @@ interface SequenceMessageProps {
   sourceLifelineId: string;
   targetLifelineId: string;
   executionOrder: number;
+  exchangeRelationshipId?: string | null;
   exchangedItemId: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -26,6 +27,7 @@ export class SequenceMessage extends Entity<string> {
   private _sourceLifelineId: string;
   private _targetLifelineId: string;
   private _executionOrder: number;
+  readonly exchangeRelationshipId: string | null;
   private _exchangedItemId: string | null;
   private _updatedAt: Date;
   readonly createdAt: Date;
@@ -38,6 +40,7 @@ export class SequenceMessage extends Entity<string> {
     this._sourceLifelineId = props.sourceLifelineId;
     this._targetLifelineId = props.targetLifelineId;
     this._executionOrder = props.executionOrder;
+    this.exchangeRelationshipId = props.exchangeRelationshipId ?? null;
     this._exchangedItemId = props.exchangedItemId;
     this.createdAt = props.createdAt;
     this._updatedAt = props.updatedAt;
@@ -84,6 +87,7 @@ export class SequenceMessage extends Entity<string> {
     sourceLifelineId: string;
     targetLifelineId: string;
     executionOrder: number;
+    exchangeRelationshipId?: string | null;
     exchangedItemId: string | null;
     createdAt: string;
     updatedAt: string;
@@ -95,6 +99,7 @@ export class SequenceMessage extends Entity<string> {
       sourceLifelineId: props.sourceLifelineId,
       targetLifelineId: props.targetLifelineId,
       executionOrder: props.executionOrder,
+      exchangeRelationshipId: props.exchangeRelationshipId,
       exchangedItemId: props.exchangedItemId,
       createdAt: new Date(props.createdAt),
       updatedAt: new Date(props.updatedAt),
@@ -179,6 +184,7 @@ export class SequenceMessage extends Entity<string> {
       sourceLifelineId: this._sourceLifelineId,
       targetLifelineId: this._targetLifelineId,
       executionOrder: this._executionOrder,
+      exchangeRelationshipId: this.exchangeRelationshipId,
       exchangedItemId: this._exchangedItemId,
       createdAt: this.createdAt.toISOString(),
       updatedAt: this._updatedAt.toISOString(),

@@ -2,7 +2,9 @@ import { canOwnArchitecturePort, TRACE_RULES } from "../relationships/rules";
 import { ElementType } from "../value-objects/element-type";
 import { Layer, type LayerValue } from "../value-objects/layer";
 import { RelationshipType } from "../value-objects/relationship-type";
+import { resolveChainGraph } from "./chain-graph";
 import { ConnectionPolicy } from "./connection";
+import { resolveExchangePath } from "./exchange-path";
 import { checkName } from "./naming";
 
 export type ValidationSeverity = "error" | "warning" | "info";
@@ -43,6 +45,7 @@ type ValidationContext = {
     sourceElementId: string;
     targetElementId: string;
     type: string;
+    properties?: Record<string, unknown>;
   }>;
 };
 
@@ -321,6 +324,35 @@ export class ValidationPolicy {
     // ── Rule 5: Parent-child consistency ───────────────────────────────────
     const elementById = new Map(ctx.elements.map((e) => [e.id, e]));
 
+    const relationshipById = new Map(
+      ctx.relationships.map((relationship) => [relationship.id, relationship]),
+    );
+    const elementsByModel = new Map<string, ValidationContext["elements"]>();
+    const exchangesByModel = new Map<
+      string,
+      ValidationContext["relationships"]
+    >();
+    for (const element of ctx.elements) {
+      const existing = elementsByModel.get(element.modelId) ?? [];
+      existing.push(element);
+      elementsByModel.set(element.modelId, existing);
+    }
+    for (const relationship of ctx.relationships) {
+      const modelId = elementById.get(relationship.sourceElementId)?.modelId;
+      if (
+        !modelId ||
+        modelId !== elementById.get(relationship.targetElementId)?.modelId
+      )
+        continue;
+      const existing = exchangesByModel.get(modelId) ?? [];
+      existing.push(relationship);
+      exchangesByModel.set(modelId, existing);
+    }
+    const isExchangeItem = (id: unknown, modelId: string) => {
+      const item = typeof id === "string" ? elementById.get(id) : undefined;
+      return item?.modelId === modelId && item.type.endsWith("ExchangeItem");
+    };
+
     const realizedToOA = new Set(
       ctx.traceLinks
         .filter((trace) => {
@@ -352,6 +384,38 @@ export class ValidationPolicy {
     for (const rel of ctx.relationships) {
       const source = elementById.get(rel.sourceElementId);
       const target = elementById.get(rel.targetElementId);
+      const allocated = rel.properties?.allocatedFunctionalExchangeIds;
+      const conveyed = rel.properties?.conveyedExchangeItemIds;
+      if (
+        source &&
+        ((allocated !== undefined &&
+          (rel.type !== "ComponentExchange" ||
+            !Array.isArray(allocated) ||
+            allocated.some((id) => {
+              const exchange = relationshipById.get(id);
+              return (
+                exchange?.type !== "FunctionalExchange" ||
+                elementById.get(exchange.sourceElementId)?.modelId !==
+                  source.modelId ||
+                elementById.get(exchange.targetElementId)?.modelId !==
+                  source.modelId
+              );
+            }))) ||
+          (conveyed !== undefined &&
+            (!Array.isArray(conveyed) ||
+              conveyed.some((id) => !isExchangeItem(id, source.modelId)))))
+      ) {
+        issues.push({
+          id: nextId(),
+          severity: "error",
+          rule: "invalid-exchange-allocation",
+          message:
+            "The exchange references a missing or incompatible allocation",
+          relationshipId: rel.id,
+          elementId: source.id,
+          layer: source.layer as LayerValue,
+        });
+      }
       const sourceType = source && ElementType.tryFrom(source.type);
       const targetType = target && ElementType.tryFrom(target.type);
       if (
@@ -408,6 +472,91 @@ export class ValidationPolicy {
     }
 
     for (const el of ctx.elements) {
+      const path = el.properties?.exchangePath;
+      const graph = el.properties?.chainGraph;
+      if (
+        graph !== undefined &&
+        !resolveChainGraph(
+          el.id,
+          (elementsByModel.get(el.modelId) ?? []).map((candidate) => ({
+            ...candidate,
+            properties: candidate.properties as
+              | import("../entities/element").ElementProperties
+              | undefined,
+          })),
+          exchangesByModel.get(el.modelId) ?? [],
+        )
+      ) {
+        issues.push({
+          id: nextId(),
+          severity: "error",
+          rule: "invalid-chain-graph",
+          message: `"${el.name}" contains an incompatible or recursive chain reference or sequence link`,
+          elementId: el.id,
+          elementName: el.name,
+          elementType: el.type,
+          layer: el.layer as LayerValue,
+        });
+      }
+      const itemIds = el.properties?.exchangeItemIds;
+      if (
+        (graph === undefined &&
+          path !== undefined &&
+          (!Array.isArray(path) ||
+            !resolveExchangePath(
+              path,
+              elementsByModel.get(el.modelId) ?? [],
+              exchangesByModel.get(el.modelId) ?? [],
+              el.layer === "OA",
+            ))) ||
+        (itemIds !== undefined &&
+          (!Array.isArray(itemIds) ||
+            itemIds.some((id) => !isExchangeItem(id, el.modelId))))
+      ) {
+        issues.push({
+          id: nextId(),
+          severity: "error",
+          rule: "invalid-path-or-interface",
+          message: `"${el.name}" references a missing or incompatible exchange or item`,
+          elementId: el.id,
+          elementName: el.name,
+          elementType: el.type,
+          layer: el.layer as LayerValue,
+        });
+      }
+      if (
+        ["PhysicalPart", "PhysicalNodePart", "PhysicalActorPart"].includes(
+          el.type,
+        )
+      ) {
+        const expectedDefinition =
+          el.type === "PhysicalNodePart"
+            ? "PhysicalNode"
+            : el.type === "PhysicalActorPart"
+              ? "PhysicalActor"
+              : "PhysicalComponent";
+        const definitionId = el.properties?.partDefinitionId;
+        const definition =
+          typeof definitionId === "string"
+            ? elementById.get(definitionId)
+            : undefined;
+        if (
+          !definition ||
+          definition.type !== expectedDefinition ||
+          definition.modelId !== el.modelId
+        ) {
+          issues.push({
+            id: nextId(),
+            severity: "error",
+            rule: "invalid-part-definition",
+            message: `"${el.name}" needs a compatible physical definition from the same model`,
+            elementId: el.id,
+            elementName: el.name,
+            elementType: el.type,
+            layer: "PA",
+          });
+        }
+      }
       const type = ElementType.tryFrom(el.type);
       if (
         el.layer === "SA" &&

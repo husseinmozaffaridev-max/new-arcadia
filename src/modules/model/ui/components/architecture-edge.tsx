@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { getElementRelationsKey } from "../clients/get-element-relations";
 import { useUpdateRelationship } from "../clients/update-relationship";
 import {
+  getDisplayedRelationshipType,
   getEdgeVisual,
   getRelationshipTypeInfo,
 } from "../helpers/relationship";
@@ -106,17 +107,16 @@ function ArchitectureEdgeComponent({
     targetPosition,
   });
 
+  const displayType = data && getDisplayedRelationshipType(data);
   const spec =
-    data?.relationshipType && !data.hierarchy
-      ? getEdgeVisual(data.relationshipType)
+    displayType && !data?.hierarchy
+      ? getEdgeVisual(displayType, data?.relationshipType)
       : null;
 
   const edgeLabel = data?.hierarchy
     ? ""
     : data?.name?.trim() ||
-      (data?.relationshipType
-        ? getRelationshipTypeInfo(data.relationshipType).label
-        : "");
+      (displayType ? getRelationshipTypeInfo(displayType).label : "");
 
   const handleDoubleClickLabel = useCallback(
     (e: React.MouseEvent) => {

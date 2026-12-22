@@ -52,6 +52,7 @@ export async function getWorkbenchData(
 
     const modelData: WorkbenchModelData[] = await Promise.all(
       models.map(async (model) => {
+        cacheTag(`get-elements-by-model-id-${model.id}`);
         const [
           elementsResult,
           diagramsResult,

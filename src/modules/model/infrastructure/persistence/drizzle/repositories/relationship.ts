@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type {
   CreateRelationshipPayload,
   FindRelationshipsByModelIdQuery,
@@ -37,7 +37,8 @@ export class DrizzleRelationshipRepository implements IRelationshipRepository {
     const rows = await db
       .select()
       .from(relationships)
-      .where(eq(relationships.modelId, query.modelId));
+      .where(eq(relationships.modelId, query.modelId))
+      .orderBy(relationships.createdAt, relationships.id);
     return rows.map(toRelationship);
   }
 
@@ -64,29 +65,23 @@ export class DrizzleRelationshipRepository implements IRelationshipRepository {
   async updateRelationship(
     payload: UpdateRelationshipPayload,
   ): Promise<Relationship> {
-    const existing = await db.query.relationships.findFirst({
-      where: eq(relationships.id, payload.id),
-    });
-    if (!existing)
-      throw new Error(`Relationship not found with id : ${payload.id}`);
-
-    const currentProps = existing.properties as RelationshipProperties;
-
-    const newProps = payload.properties
-      ? { ...currentProps, ...payload.properties }
-      : currentProps;
-
-    const now = new Date();
-
     const response = await db
       .update(relationships)
       .set({
-        name: payload.name ?? existing.name,
-        description: payload.description ?? existing.description,
-        properties: newProps,
-        updatedAt: now,
+        name: payload.name,
+        description: payload.description,
+        properties:
+          payload.properties === undefined
+            ? undefined
+            : sql`${relationships.properties} || ${JSON.stringify(payload.properties)}::jsonb`,
+        updatedAt: new Date(),
       })
-      .where(eq(relationships.id, payload.id))
+      .where(
+        and(
+          eq(relationships.id, payload.id),
+          eq(relationships.modelId, payload.modelId),
+        ),
+      )
       .returning();
 
     const [updated] = response;
@@ -100,9 +95,46 @@ export class DrizzleRelationshipRepository implements IRelationshipRepository {
   async removeRelationship(
     payload: RemoveRelationshipPayload,
   ): Promise<boolean> {
-    const result = await db
-      .delete(relationships)
-      .where(eq(relationships.id, payload.id));
-    return (result?.rowCount ?? 0) > 0;
+    return db.transaction(async (tx) => {
+      const [removed] = await tx
+        .delete(relationships)
+        .where(eq(relationships.id, payload.id))
+        .returning();
+      if (!removed) return false;
+      if (removed.type === "FunctionalExchange") {
+        await tx
+          .update(relationships)
+          .set({
+            properties: sql`jsonb_set(${relationships.properties}, '{allocatedFunctionalExchangeIds}',
+            (${relationships.properties}->'allocatedFunctionalExchangeIds') - ${removed.id}::text)`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(relationships.modelId, removed.modelId),
+              eq(relationships.type, "ComponentExchange"),
+              sql`${relationships.properties}->'allocatedFunctionalExchangeIds' ? ${removed.id}`,
+            ),
+          );
+      }
+      if (removed.type === "DeploymentLink") {
+        for (const key of ["sourceDeploymentId", "targetDeploymentId"]) {
+          await tx
+            .update(relationships)
+            .set({
+              properties: sql`${relationships.properties} - ${key}::text`,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(relationships.modelId, removed.modelId),
+                eq(relationships.type, "ComponentExchange"),
+                sql`${relationships.properties}->>${key}::text = ${removed.id}`,
+              ),
+            );
+        }
+      }
+      return true;
+    });
   }
 }

@@ -163,6 +163,40 @@ export class ConnectElementsUseCase
         }
       }
 
+      if (payload.properties?.allocatedFunctionalExchangeIds !== undefined) {
+        throw new Error(
+          "Allocate functional exchanges after creating the component exchange",
+        );
+      }
+      if (
+        payload.properties?.sourceDeploymentId !== undefined ||
+        payload.properties?.targetDeploymentId !== undefined
+      ) {
+        throw new Error(
+          "Assign deployment endpoints after creating the exchange",
+        );
+      }
+      const items = payload.properties?.conveyedExchangeItemIds;
+      if (items !== undefined) {
+        const elements = await this.elementRepository.findElementsByModelId({
+          modelId: payload.modelId,
+        });
+        if (
+          !["FunctionalExchange", "ComponentExchange"].includes(
+            relationshipType.value,
+          ) ||
+          !Array.isArray(items) ||
+          items.some(
+            (id) =>
+              !elements.some(
+                (item) =>
+                  item.id === id && item.type.value.endsWith("ExchangeItem"),
+              ),
+          )
+        ) {
+          throw new Error("Select exchange items from the same model");
+        }
+      }
       const response = await this.relationshipRepository.createRelationship({
         modelId: payload.modelId,
         type: relationshipType,

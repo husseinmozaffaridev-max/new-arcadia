@@ -1,3 +1,4 @@
+import type { ElementProperties } from "../../domain/entities/element";
 import type {
   ElementTypeValue as DomainElementTypeValue,
   ElementTypeCategory,
@@ -25,6 +26,7 @@ export type Element = {
   name: string;
   description?: string;
   status: ElementStatus;
+  properties?: ElementProperties;
   parentId: string | null;
   createdAt: string;
   updatedAt: string;

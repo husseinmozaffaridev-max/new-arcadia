@@ -7,11 +7,21 @@ export function useUpdateRelationship() {
   const queryClient = useQueryClient();
   return useServerMutation({
     mutationFn: updateRelationship,
-    onSuccess: (_data, variables) => {
+    onSuccess: ({ data }, variables) => {
       if (variables?.modelId) {
         queryClient.invalidateQueries({
           queryKey: getRelationshipsByModelIdKey(variables.modelId),
         });
+        if (data.properties.capellaSemanticId) {
+          queryClient.invalidateQueries({ queryKey: ["get-element-by-id"] });
+          queryClient.invalidateQueries({
+            queryKey: ["get-elements-by-model-id", variables.modelId],
+          });
+          queryClient.invalidateQueries({ queryKey: ["workbench-data"] });
+          queryClient.invalidateQueries({
+            queryKey: ["get-element-relations"],
+          });
+        }
       }
     },
   });

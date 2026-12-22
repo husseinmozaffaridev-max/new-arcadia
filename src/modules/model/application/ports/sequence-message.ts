@@ -20,6 +20,7 @@ export type CreateMessagePayload = {
 };
 
 export type UpdateMessagePayload = {
+  exchangeRelationshipId?: string | null;
   id: string;
   name?: string;
   executionOrder?: number;

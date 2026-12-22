@@ -1,12 +1,27 @@
 import type { IUseCase } from "@/modules/shared/application/interfaces/use-case";
 import { resolveErrorMessage } from "@/modules/shared/utils/resolve-error-message";
 import type { ElementProperties } from "../../domain/entities/element";
+import { isArchitectureModeOrState } from "../../domain/policies/architecture-mode-state";
+import {
+  isControlKind,
+  resolveChainGraph,
+} from "../../domain/policies/chain-graph";
+import {
+  isExchangeDataType,
+  isExchangeItemPayload,
+} from "../../domain/policies/exchange-item-payload";
+import {
+  isExchangePathType,
+  resolveExchangePath,
+} from "../../domain/policies/exchange-path";
 import {
   duplicateNameMessage,
   isDuplicateName,
 } from "../../domain/policies/uniqueness";
 import { canOwnArchitecturePort } from "../../domain/relationships/rules";
+import type { IClassDiagramRepository } from "../ports/class-diagram";
 import type { IElementRepository } from "../ports/element";
+import type { IRelationshipRepository } from "../ports/relationship";
 
 export type UpdateElementPayload = {
   payload: {
@@ -44,7 +59,11 @@ export type UpdateElementResponse = {
 export class UpdateElementUseCase
   implements IUseCase<UpdateElementPayload, UpdateElementResponse>
 {
-  constructor(private readonly elementRepository: IElementRepository) {}
+  constructor(
+    private readonly elementRepository: IElementRepository,
+    private readonly relationshipRepository?: IRelationshipRepository,
+    private readonly classRepository?: IClassDiagramRepository,
+  ) {}
 
   async execute({
     payload,
@@ -68,13 +87,40 @@ export class UpdateElementUseCase
         modelId: element.modelId,
       });
 
-      if (isDuplicateName(payload.name, siblings, element.id)) {
+      if (
+        payload.name.trim() !== element.name &&
+        isDuplicateName(
+          payload.name,
+          siblings.filter(
+            (candidate) =>
+              !element.properties.capellaSemanticId ||
+              candidate.properties.capellaSemanticId !==
+                element.properties.capellaSemanticId,
+          ),
+          element.id,
+        )
+      ) {
         throw new Error(
           duplicateNameMessage("element", payload.name, "this layer"),
         );
       }
 
-      element.rename(payload.name);
+      if (
+        payload.properties?.controlKind !== undefined &&
+        (element.type.value !== "PhysicalControlNode" ||
+          !isControlKind(payload.properties.controlKind))
+      ) {
+        throw new Error(
+          "Choose AND, OR or ITERATE for a physical control node",
+        );
+      }
+      if (
+        payload.name !== "" ||
+        element.name !== "" ||
+        element.type.value !== "PhysicalControlNode"
+      ) {
+        element.rename(payload.name);
+      }
 
       if (element.type.isPort() && payload.parentId === null) {
         throw new Error("A port requires an owning element");
@@ -145,7 +191,141 @@ export class UpdateElementUseCase
 
       element.updateDescription(payload.description);
 
-      element.updateProperties({ ...payload.properties });
+      const path = payload.properties?.exchangePath;
+      if (path !== undefined) {
+        if (
+          !isExchangePathType(element.type.value) ||
+          !Array.isArray(path) ||
+          path.some((id) => typeof id !== "string") ||
+          !this.relationshipRepository
+        ) {
+          throw new Error(
+            "An exchange path belongs to an operational process or functional chain",
+          );
+        }
+        const exchanges =
+          await this.relationshipRepository.findRelationshipsByModelId({
+            modelId: element.modelId,
+          });
+        const resolved = resolveExchangePath(
+          path,
+          siblings.map((sibling) => sibling.toJSON()),
+          exchanges.map((exchange) => exchange.toJSON()),
+          element.layer.value === "OA",
+        );
+        if (!resolved)
+          throw new Error(
+            "Select a continuous sequence of exchanges from this model",
+          );
+      }
+      if (
+        payload.properties?.partDefinitionId !== undefined ||
+        payload.properties?.definitionPortId !== undefined
+      ) {
+        throw new Error(
+          "Part definition references are set when the part is created",
+        );
+      }
+      const modeIds = payload.properties?.availableInModes;
+      if (
+        modeIds !== undefined &&
+        (!element.type.isFunction() ||
+          !Array.isArray(modeIds) ||
+          modeIds.some(
+            (id) =>
+              !siblings.some(
+                (candidate) =>
+                  candidate.id === id &&
+                  isArchitectureModeOrState(candidate.type.value),
+              ),
+          ))
+      ) {
+        throw new Error(
+          "Assign functions or activities to modes and states from this model",
+        );
+      }
+      const graph = payload.properties?.chainGraph;
+      if (graph !== undefined) {
+        if (
+          !isExchangePathType(element.type.value) ||
+          !this.relationshipRepository
+        ) {
+          throw new Error(
+            "A sequence graph belongs to a process or functional chain",
+          );
+        }
+        const exchanges =
+          await this.relationshipRepository.findRelationshipsByModelId({
+            modelId: element.modelId,
+          });
+        const modelElements = siblings.map((sibling) =>
+          sibling.id === element.id
+            ? {
+                ...sibling.toJSON(),
+                properties: { ...sibling.properties, chainGraph: graph },
+              }
+            : sibling.toJSON(),
+        );
+        if (
+          !resolveChainGraph(
+            element.id,
+            modelElements,
+            exchanges.map((exchange) => exchange.toJSON()),
+          )
+        ) {
+          throw new Error(
+            "Check the graph for missing references, invalid sequence links, or recursive chains",
+          );
+        }
+      }
+      const exchangePayload = payload.properties?.exchangeItemPayload;
+      if (exchangePayload !== undefined) {
+        if (
+          !element.type.value.endsWith("ExchangeItem") ||
+          !this.classRepository
+        ) {
+          throw new Error("Typed fields belong to an exchange item");
+        }
+        const types = await this.classRepository.findElementsByModelId({
+          modelId: element.modelId,
+          layer: element.layer.value,
+        });
+        const dataTypeIds = new Set(
+          types
+            .filter((candidate) =>
+              isExchangeDataType(candidate.elementType.value),
+            )
+            .map((candidate) => candidate.id),
+        );
+        if (!isExchangeItemPayload(exchangePayload, dataTypeIds)) {
+          throw new Error(
+            "Check exchange item fields, data types, and multiplicities",
+          );
+        }
+      }
+      const itemIds = payload.properties?.exchangeItemIds;
+      if (
+        itemIds !== undefined &&
+        (element.type.category !== "interface" ||
+          !Array.isArray(itemIds) ||
+          itemIds.some(
+            (id) =>
+              !siblings.some(
+                (item) =>
+                  item.id === id && item.type.value.endsWith("ExchangeItem"),
+              ),
+          ))
+      ) {
+        throw new Error(
+          "Select exchange items from the same model for the interface",
+        );
+      }
+      element.updateProperties({
+        ...payload.properties,
+        ...(itemIds === undefined
+          ? {}
+          : { exchangeItemIds: [...new Set(itemIds)] }),
+      });
 
       const response = await this.elementRepository.updateElement({
         id: payload.id,

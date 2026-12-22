@@ -8,7 +8,7 @@ export type UpdateDiagramLayoutPayload = {
     id: string;
     viewport?: Viewport;
     elementLayouts?: ElementLayout[];
-    visibleRelationshipIds?: string[];
+    visibleRelationshipIds?: string[] | null;
   };
   context: {
     token: string;
@@ -48,20 +48,14 @@ export class UpdateDiagramLayoutUseCase
       if (!diagram)
         throw new Error(`Diagram not found with id : ${payload.id}`);
 
-      diagram.updateViewport({ ...diagram.viewport, ...payload.viewport });
-      if (payload.visibleRelationshipIds !== undefined) {
-        diagram.setVisibleRelationships(payload.visibleRelationshipIds);
-      }
-
       const response = await this.diagramRepository.updateLayout({
         id: payload.id,
-        viewport: {
-          ...diagram.viewport,
-          visibleRelationshipIds:
-            diagram.visibleRelationshipIds === null
-              ? undefined
-              : [...diagram.visibleRelationshipIds],
-        },
+        viewport: payload.viewport,
+        visibleRelationshipIds:
+          payload.visibleRelationshipIds === undefined ||
+          payload.visibleRelationshipIds === null
+            ? payload.visibleRelationshipIds
+            : [...new Set(payload.visibleRelationshipIds)],
         elementLayouts: payload.elementLayouts,
       });
 

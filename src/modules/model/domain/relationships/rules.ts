@@ -1,4 +1,7 @@
-import type { ElementTypeValue } from "../value-objects/element-type";
+import {
+  ElementType,
+  type ElementTypeValue,
+} from "../value-objects/element-type";
 import { Layer, type LayerValue } from "../value-objects/layer";
 import type { RelationshipTypeValue, TraceLinkTypeValue } from "./definitions";
 
@@ -47,7 +50,14 @@ const ARCHITECTURE_PORT_RULES = [
     component: "PhysicalComponentPort",
     physical: "PhysicalLinkPort",
     contract: "PhysicalInterface",
-    owners: ["PhysicalComponent", "PhysicalActor", "PhysicalNode"],
+    owners: [
+      "PhysicalComponent",
+      "PhysicalActor",
+      "PhysicalNode",
+      "PhysicalPart",
+      "PhysicalNodePart",
+      "PhysicalActorPart",
+    ],
   },
 ] as const;
 
@@ -85,15 +95,15 @@ const portConnections = ARCHITECTURE_PORT_RULES.flatMap(
     {
       layer,
       relationshipType: "PortAllocation",
-      allowedSources: [output, input],
-      allowedTargets: [component],
+      allowedSources: [component],
+      allowedTargets: [output, input],
       descriptionFa: "تخصیص پورت تابع به پورت مؤلفه",
     },
     {
       layer,
       relationshipType: "PortAllocation",
-      allowedSources: [component],
-      allowedTargets: [physical],
+      allowedSources: [physical],
+      allowedTargets: [component],
       descriptionFa: "تخصیص پورت مؤلفه به پورت فیزیکی",
     },
     {
@@ -131,7 +141,8 @@ export function canOwnArchitecturePort(
     if (child === physical) {
       return (
         owners.some((owner) => owner === parent) &&
-        (physical !== "PhysicalLinkPort" || parent !== "PhysicalComponent")
+        (physical !== "PhysicalLinkPort" ||
+          (parent !== "PhysicalComponent" && parent !== "PhysicalPart"))
       );
     }
   }
@@ -140,7 +151,21 @@ export function canOwnArchitecturePort(
 
 // ─── Connection rules (same layer) ───────────────────────────────────────────
 
+const constraintConnections = [Layer.OA, Layer.SA, Layer.LA, Layer.PA].map(
+  (layer): ConnectionRule => {
+    const localTypes = ElementType.allForLayer(layer).map((type) => type.value);
+    return {
+      relationshipType: "ConstraintLink",
+      layer,
+      allowedSources: localTypes.filter((type) => type.endsWith("Constraint")),
+      allowedTargets: localTypes.filter((type) => !type.endsWith("Constraint")),
+      descriptionFa: "اتصال قید به عنصر معماری",
+    };
+  },
+);
+
 export const CONNECTION_RULES: ConnectionRule[] = [
+  ...constraintConnections,
   {
     relationshipType: "Allocation",
     layer: Layer.OA,
@@ -374,8 +399,13 @@ export const CONNECTION_RULES: ConnectionRule[] = [
   {
     relationshipType: "DeploymentLink",
     layer: Layer.PA,
-    allowedSources: ["PhysicalComponent", "PhysicalNode"],
-    allowedTargets: ["PhysicalNode"],
+    allowedSources: [
+      "PhysicalComponent",
+      "PhysicalNode",
+      "PhysicalPart",
+      "PhysicalNodePart",
+    ],
+    allowedTargets: ["PhysicalNode", "PhysicalNodePart"],
     descriptionFa: "مؤلفه فیزیکی روی گره فیزیکی مستقر می‌شود",
   },
   {

@@ -2,6 +2,12 @@
 
 export type RelationshipTypeValue =
   | "Allocation"
+  | "FunctionalChainProjection"
+  | "ExchangeCategoryProjection"
+  | "PhysicalPathProjection"
+  | "SequenceLink"
+  | "CapellaReferenceLink"
+  | "ConstraintLink"
   | "PortAllocation"
   | "OperationalExchange"
   | "CommunicationMean"
@@ -56,6 +62,58 @@ export const RELATIONSHIP_DEFINITIONS: Record<
   RelationshipDefinition
 > = {
   // ─── Connections (same layer) ──────────────────────────────────────────────
+  FunctionalChainProjection: {
+    value: "FunctionalChainProjection", kind: "connection",
+    label: "Functional Chain Projection", labelFa: "نمای زنجیرهٔ عملکردی",
+    noun: "functional chain projection", nounFa: "نمای زنجیرهٔ عملکردی",
+    forward: "projects to", forwardFa: "نمایش می‌دهد",
+    reverse: "is projected from", reverseFa: "نمایش داده می‌شود از",
+  },
+  ExchangeCategoryProjection: {
+    value: "ExchangeCategoryProjection", kind: "connection",
+    label: "Exchange Category Projection", labelFa: "نمای دستهٔ تبادل",
+    noun: "exchange category projection", nounFa: "نمای دستهٔ تبادل",
+    forward: "projects to", forwardFa: "نمایش می‌دهد",
+    reverse: "is projected from", reverseFa: "نمایش داده می‌شود از",
+  },
+  PhysicalPathProjection: {
+    value: "PhysicalPathProjection", kind: "connection",
+    label: "Physical Path Projection", labelFa: "نمای مسیر فیزیکی",
+    noun: "physical path projection", nounFa: "نمای مسیر فیزیکی",
+    forward: "projects to", forwardFa: "نمایش می‌دهد",
+    reverse: "is projected from", reverseFa: "نمایش داده می‌شود از",
+  },
+  SequenceLink: {
+    value: "SequenceLink", kind: "connection",
+    label: "Sequence Link", labelFa: "پیوند توالی",
+    noun: "sequence link", nounFa: "پیوند توالی",
+    forward: "precedes", forwardFa: "قبل از",
+    reverse: "follows", reverseFa: "بعد از",
+  },
+  CapellaReferenceLink: {
+    value: "CapellaReferenceLink",
+    kind: "connection",
+    label: "Capella reference link",
+    labelFa: "پیوند مرجع کپلا",
+    noun: "reference link",
+    nounFa: "پیوند مرجع",
+    forward: "references",
+    forwardFa: "ارجاع می‌دهد",
+    reverse: "is referenced by",
+    reverseFa: "مورد ارجاع است",
+  },
+  ConstraintLink: {
+    value: "ConstraintLink",
+    kind: "connection",
+    label: "Constraint Link",
+    labelFa: "اتصال قید",
+    noun: "constraint link",
+    nounFa: "اتصال قید",
+    forward: "constrains",
+    forwardFa: "مقید می‌کند",
+    reverse: "is constrained by",
+    reverseFa: "مقید است به",
+  },
   PortAllocation: {
     value: "PortAllocation",
     kind: "connection",
@@ -63,10 +121,10 @@ export const RELATIONSHIP_DEFINITIONS: Record<
     labelFa: "تخصیص پورت",
     noun: "port allocation",
     nounFa: "تخصیص پورت",
-    forward: "is allocated to",
-    forwardFa: "تخصیص می‌یابد به",
-    reverse: "allocates",
-    reverseFa: "تخصیص می‌دهد",
+    forward: "allocates",
+    forwardFa: "تخصیص می‌دهد",
+    reverse: "is allocated to",
+    reverseFa: "تخصیص می‌یابد به",
   },
   Allocation: {
     value: "Allocation",

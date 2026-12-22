@@ -1472,8 +1472,8 @@ export async function seedIFEProject(input: SeedIFEInput, db: Database) {
       modelId: modelIds.pa,
       type: "PortAllocation",
       name: "Streaming Ethernet Port Allocation",
-      sourceElementId: componentPort.id,
-      targetElementId: physicalPort.id,
+      sourceElementId: physicalPort.id,
+      targetElementId: componentPort.id,
     });
   }
 

@@ -4,14 +4,14 @@ export type UpdateDiagramLayoutDTOProps = {
   id: string;
   viewport?: Viewport;
   elementLayouts?: ElementLayout[];
-  visibleRelationshipIds?: string[];
+  visibleRelationshipIds?: string[] | null;
 };
 
 export class UpdateDiagramLayoutDTO {
   public readonly id: string;
   public readonly viewport?: Viewport;
   public readonly elementLayouts?: ElementLayout[];
-  public readonly visibleRelationshipIds?: string[];
+  public readonly visibleRelationshipIds?: string[] | null;
 
   private constructor(props: UpdateDiagramLayoutDTOProps) {
     this.id = props.id;
@@ -24,7 +24,7 @@ export class UpdateDiagramLayoutDTO {
     id: string;
     viewport?: Viewport;
     elementLayouts?: ElementLayout[];
-    visibleRelationshipIds?: string[];
+    visibleRelationshipIds?: string[] | null;
   }): UpdateDiagramLayoutDTO {
     return new UpdateDiagramLayoutDTO({
       id: UpdateDiagramLayoutDTO.validateId(props.id),
@@ -38,8 +38,10 @@ export class UpdateDiagramLayoutDTO {
     });
   }
 
-  private static validateRelationshipIds(ids?: string[]): string[] | undefined {
-    if (ids === undefined) return undefined;
+  private static validateRelationshipIds(
+    ids?: string[] | null,
+  ): string[] | null | undefined {
+    if (ids == null) return ids;
     if (
       !Array.isArray(ids) ||
       ids.some((id) => typeof id !== "string" || !id.trim())
@@ -76,7 +78,22 @@ export class UpdateDiagramLayoutDTO {
     }
 
     // Optionally clamp or allow any finite number for x,y
-    return { x, y, zoom };
+    const filters = viewport.architectureFilters;
+    if (
+      filters !== undefined &&
+      (!Array.isArray(filters) ||
+        filters.some((filter) => typeof filter !== "string"))
+    ) {
+      throw new Error("Architecture filters must be an array of filter names");
+    }
+    return {
+      x,
+      y,
+      zoom,
+      ...(filters === undefined
+        ? {}
+        : { architectureFilters: [...new Set(filters)] }),
+    };
   }
 
   private static validateElementLayouts(

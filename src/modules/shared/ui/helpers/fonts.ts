@@ -1,8 +1,8 @@
-import { Inter } from "next/font/google";
 import localFont from "next/font/local";
 
-const inter = Inter({
-  subsets: ["latin"],
+const inter = localFont({
+  src: "../../../../../public/fonts/Inter-Variable.ttf",
+  weight: "100 900",
   display: "swap",
   variable: "--font-inter",
 });

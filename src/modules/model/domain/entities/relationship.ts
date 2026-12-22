@@ -6,6 +6,10 @@ export type ExchangeKind = "FLOW" | "EVENT" | "OPERATION";
 export interface RelationshipProperties {
   exchangeKind?: ExchangeKind;
   conveyedItems?: string[];
+  conveyedExchangeItemIds?: string[];
+  allocatedFunctionalExchangeIds?: string[];
+  sourceDeploymentId?: string | null;
+  targetDeploymentId?: string | null;
   protocol?: string;
   [key: string]: unknown;
 }

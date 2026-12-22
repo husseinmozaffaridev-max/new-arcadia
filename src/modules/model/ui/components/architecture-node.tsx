@@ -140,7 +140,7 @@ function ArchitectureNodeComponent({
             onClick={(e) => e.stopPropagation()}
           />
         ) : (
-          <span>{data.name}</span>
+          <span>{data.name || data.controlKind}</span>
         )}
       </div>
 

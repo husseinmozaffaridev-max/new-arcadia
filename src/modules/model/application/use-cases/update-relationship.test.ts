@@ -25,7 +25,7 @@ function makeRepo(initial: Relationship): IRelationshipRepository {
           payload.description !== undefined
             ? payload.description
             : (stored.description ?? ""),
-        properties: payload.properties ?? { ...stored.properties },
+        properties: { ...stored.properties, ...payload.properties },
         createdAt: stored.createdAt.toISOString(),
         updatedAt: new Date().toISOString(),
       });
@@ -90,5 +90,30 @@ describe("UpdateRelationshipDTO & UpdateRelationshipUseCase", () => {
     });
     expect(afterClear.name).toBe("Telemetry Stream");
     expect(afterClear.description).toBe("");
+  });
+});
+
+it("preserves unrelated exchange properties when updating one property", async () => {
+  const initial = Relationship.create({
+    id: "stream",
+    modelId: "pa",
+    type: "ComponentExchange",
+    sourceElementId: "stream-out",
+    targetElementId: "player-in",
+    properties: { sourceDeploymentId: "alternate-host", protocol: "UDP" },
+  });
+  const result = await new UpdateRelationshipUseCase(makeRepo(initial)).execute(
+    {
+      payload: {
+        id: initial.id,
+        modelId: initial.modelId,
+        properties: { protocol: "RTP" },
+      },
+      context: { token: "t" },
+    },
+  );
+  expect(result.properties).toEqual({
+    sourceDeploymentId: "alternate-host",
+    protocol: "RTP",
   });
 });

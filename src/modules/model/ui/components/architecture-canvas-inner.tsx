@@ -5,6 +5,7 @@ import {
   BackgroundVariant,
   ConnectionMode,
   Controls,
+  getNodesBounds,
   MiniMap,
   type OnNodeDrag,
   Panel,
@@ -41,6 +42,11 @@ import {
   sortNodesParentsFirst,
 } from "../helpers/arch-canvas";
 import {
+  ARCHITECTURE_FILTERS,
+  filterArchitecture,
+} from "../helpers/architecture-filters";
+import { buildChainOverlay, type ChainOverlay } from "../helpers/chain-overlay";
+import {
   canNestOnDiagram,
   getConnectionFailureMessage,
   getDiagramPalette,
@@ -68,18 +74,20 @@ import type {
 } from "../types/relationship";
 import { ArchitectureEdge } from "./architecture-edge";
 import { ArchitectureNode } from "./architecture-node";
+import { ArchitectureTools } from "./architecture-tools";
 import { ClassDiagramContextMenu } from "./class-diagram-context-menu";
 import { ConnectionDialog } from "./connection-dialog";
 import { HierarchyConnectionDialog } from "./hierarchy-connection-dialog";
 import { ActorNode } from "./nodes/actor-node";
 import { ComponentNode } from "./nodes/component-node";
+import { DeploymentOccurrenceNode } from "./nodes/deployment-occurrence-node";
 import { EntityNode } from "./nodes/entity-node";
 import { FunctionNode } from "./nodes/function-node";
-
 import { PortNode } from "./nodes/port-node";
 
 const NODE_TYPES = {
   "port-node": PortNode,
+  "deployment-occurrence-node": DeploymentOccurrenceNode,
   "architecture-node": ArchitectureNode,
   "actor-node": ActorNode,
   "entity-node": EntityNode,
@@ -119,6 +127,7 @@ const CONTAINER_ELEMENT_TYPES = new Set<string>([
   "LogicalComponent",
   "PhysicalNode",
   "PhysicalComponent",
+  "PhysicalPart",
 ]);
 
 function getDefaultArchNodeSize(elementType: string): {
@@ -144,7 +153,7 @@ export function ArchitectureCanvasInner({
   // connect, no drag-persist, no delete key, no mutating menu items).
   const canEdit = useCanEditActiveLayer();
 
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, getViewport } = useReactFlow();
   const { notifyChange } = useSaveManager();
   const createElement = useCreateElement();
   const updateElement = useUpdateElement();
@@ -165,7 +174,7 @@ export function ArchitectureCanvasInner({
   } | null>(null);
 
   const saveVisibleRelationships = useCallback(
-    (ids: string[]) => {
+    (ids: string[] | null) => {
       if (!diagram.id) return;
       const previous = visibleRelationshipIdsRef.current;
       visibleRelationshipIdsRef.current = ids;
@@ -240,6 +249,11 @@ export function ArchitectureCanvasInner({
             const current = visibleRelationshipIdsRef.current;
             if (current !== null)
               saveVisibleRelationships([...current, relationship.id]);
+            if (
+              !preNodes.some((node) => node.id === payload.sourceElementId) ||
+              !preNodes.some((node) => node.id === payload.targetElementId)
+            )
+              return;
             addEdge({
               id: relationship.id,
               type: "architecture-edge",
@@ -406,6 +420,96 @@ export function ArchitectureCanvasInner({
           pushHistory(
             { kind: "layout" },
             { nodes: diagramNodes, edges: diagramEdges },
+          );
+          relationQueryClient.invalidateQueries({
+            queryKey: getDiagramByIdKey(diagram.id),
+          });
+        },
+        onError: ({ message }) => toast.error(message),
+      },
+    );
+  };
+
+  const insertArchitectureContext = (
+    ids: string[],
+    relationshipIds: string[] = [],
+  ) => {
+    const { nodes: diagramNodes, edges: diagramEdges } =
+      useCanvasStore.getState();
+    const layouts = nodesToArchLayouts(diagramNodes);
+    const existing = new Set(layouts.map((layout) => layout.elementId));
+    const requested = new Set(ids);
+    const allowed = getDiagramPalette(diagram.type).elementTypes;
+    const byId = new Map(elements.map((element) => [element.id, element]));
+    for (const id of requested) {
+      if (existing.has(id)) continue;
+      const element = byId.get(id);
+      if (!element || !allowed.includes(element.type)) continue;
+      if (
+        element.parentId &&
+        getElementTypeInfo(element.type).category === "port"
+      ) {
+        requested.add(element.parentId);
+      }
+      layouts.push({
+        elementId: id,
+        position: cascadePosition(layouts.length),
+        size: getDefaultArchNodeSize(element.type),
+      });
+      existing.add(id);
+    }
+    const current = visibleRelationshipIdsRef.current;
+    updateDiagramLayout.mutate(
+      {
+        id: diagram.id,
+        elementLayouts: layouts,
+        ...(current === null
+          ? {}
+          : {
+              visibleRelationshipIds: [
+                ...new Set([...current, ...relationshipIds]),
+              ],
+            }),
+      },
+      {
+        onSuccess: () => {
+          pushHistory(
+            { kind: "layout" },
+            { nodes: diagramNodes, edges: diagramEdges },
+          );
+          relationQueryClient.invalidateQueries({
+            queryKey: getDiagramByIdKey(diagram.id),
+          });
+        },
+        onError: ({ message }) => toast.error(message),
+      },
+    );
+  };
+
+  const removeFromView = (elementId: string) => {
+    const { nodes: diagramNodes, edges: diagramEdges } =
+      useCanvasStore.getState();
+    const removed = new Set([elementId]);
+    for (const node of sortNodesParentsFirst(diagramNodes)) {
+      if (node.parentId && removed.has(node.parentId)) removed.add(node.id);
+    }
+    const layouts = nodesToArchLayouts(diagramNodes).filter(
+      (layout) => !removed.has(layout.elementId),
+    );
+    updateDiagramLayout.mutate(
+      { id: diagram.id, elementLayouts: layouts },
+      {
+        onSuccess: () => {
+          pushHistory(
+            { kind: "layout" },
+            { nodes: diagramNodes, edges: diagramEdges },
+          );
+          const store = useCanvasStore.getState();
+          store.setNodes(diagramNodes.filter((node) => !removed.has(node.id)));
+          store.setEdges(
+            diagramEdges.filter(
+              (edge) => !removed.has(edge.source) && !removed.has(edge.target),
+            ),
           );
           relationQueryClient.invalidateQueries({
             queryKey: getDiagramByIdKey(diagram.id),
@@ -1259,7 +1363,8 @@ export function ArchitectureCanvasInner({
 
       if (isArchitectureBlank(diagramType)) {
         const relation =
-          diagramType === "PAB" && elType === "PhysicalComponent"
+          diagramType === "PAB" &&
+          (elType === "PhysicalComponent" || elType === "PhysicalPart")
             ? "DeploymentLink"
             : getElementTypeInfo(elType).category === "function" ||
                 elType === "OperationalRole"
@@ -1498,6 +1603,65 @@ export function ArchitectureCanvasInner({
     diagram.type,
   ]);
 
+  const [filters, setFilters] = useState(
+    diagram.viewport.architectureFilters ?? [],
+  );
+  useEffect(() => {
+    setFilters(diagram.viewport.architectureFilters ?? []);
+  }, [diagram.viewport.architectureFilters]);
+  const filtered = filterArchitecture(
+    nodes,
+    edges,
+    filters,
+    new Set(
+      relationships.flatMap(
+        (relationship) =>
+          relationship.properties?.allocatedFunctionalExchangeIds ?? [],
+      ),
+    ),
+  );
+  const updateFilters = (filter: string, enabled: boolean) => {
+    const next = enabled
+      ? [...new Set([...filters, filter])]
+      : filters.filter((value) => value !== filter);
+    setFilters(next);
+    if (!canEdit) return;
+    updateDiagramLayout.mutate(
+      {
+        id: diagram.id,
+        viewport: { ...getViewport(), architectureFilters: next },
+      },
+      {
+        onSuccess: () =>
+          relationQueryClient.invalidateQueries({
+            queryKey: getDiagramByIdKey(diagram.id),
+          }),
+        onError: ({ message }) => {
+          setFilters(filters);
+          toast.error(message);
+        },
+      },
+    );
+  };
+
+  const [chainPreview, setChainPreview] = useState<{
+    diagramId: string;
+    overlay: ChainOverlay;
+    position: { x: number; y: number };
+  }>();
+  const showChain = (overlay: ChainOverlay) => {
+    const bounds = getNodesBounds(nodes);
+    setChainPreview({
+      diagramId: diagram.id,
+      overlay,
+      position: { x: bounds.x, y: bounds.y + bounds.height + 80 },
+    });
+  };
+  const chainOverlay =
+    chainPreview?.diagramId === diagram.id
+      ? buildChainOverlay(chainPreview.overlay, chainPreview.position)
+      : undefined;
+
   const getNodeColor = useCallback(
     (node: { data?: { elementType?: string } }) => {
       const type = node?.data?.elementType;
@@ -1515,8 +1679,16 @@ export function ArchitectureCanvasInner({
         <div ref={reactFlowRef} className="flex-1 h-full w-full">
           <ReactFlow
             fitView
-            nodes={nodes}
-            edges={edges}
+            nodes={
+              chainOverlay
+                ? [...filtered.nodes, ...chainOverlay.nodes]
+                : filtered.nodes
+            }
+            edges={
+              chainOverlay
+                ? [...filtered.edges, ...chainOverlay.edges]
+                : filtered.edges
+            }
             nodeTypes={NODE_TYPES}
             edgeTypes={EDGE_TYPES}
             deleteKeyCode={canEdit ? "delete" : null}
@@ -1539,6 +1711,43 @@ export function ArchitectureCanvasInner({
             nodesConnectable={canEdit}
             fitViewOptions={{ padding: 0.15 }}
           >
+            {chainOverlay && (
+              <Panel position="bottom-left" className="nodrag nopan">
+                <button
+                  type="button"
+                  className="rounded border bg-card px-2 py-1 text-xs"
+                  onClick={() => setChainPreview(undefined)}
+                >
+                  Hide sequence graph
+                </button>
+              </Panel>
+            )}
+            {isArchitectureBlank(diagram.type) && (
+              <Panel position="top-left" className="nodrag nopan">
+                <details className="max-w-60 rounded border bg-card px-2 py-1 text-xs shadow-sm">
+                  <summary className="cursor-pointer">View filters</summary>
+                  {ARCHITECTURE_FILTERS.filter(
+                    ([id]) =>
+                      (id !== "hide-roles" || diagram.type === "OAB") &&
+                      ((id !== "hide-physical-links" &&
+                        id !== "hide-deployments") ||
+                        diagram.type === "PAB"),
+                  ).map(([id, label]) => (
+                    <label className="flex items-center gap-2 py-1" key={id}>
+                      <input
+                        type="checkbox"
+                        checked={filters.includes(id)}
+                        disabled={canEdit && updateDiagramLayout.isPending}
+                        onChange={(event) =>
+                          updateFilters(id, event.target.checked)
+                        }
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </details>
+              </Panel>
+            )}
             {canEdit && (
               <Panel position="top-right" className="nodrag nopan">
                 <details className="w-64 rounded-md border bg-card shadow-sm text-xs">
@@ -1557,6 +1766,41 @@ export function ArchitectureCanvasInner({
                           ? "نمایش تخصیص‌ها، استقرارها و پورت‌ها"
                           : "Show allocations, deployments and ports"}
                       </button>
+                    )}
+                    {isArchitectureBlank(diagram.type) && (
+                      <ArchitectureTools
+                        key={diagram.id}
+                        diagramType={diagram.type}
+                        modelId={diagram.modelId}
+                        elements={elements}
+                        relationships={relationships}
+                        insertContext={insertArchitectureContext}
+                        onShowChain={showChain}
+                        removeFromView={removeFromView}
+                        displayedElementIds={
+                          new Set(nodes.map((node) => node.id))
+                        }
+                        createRelationship={createRelationship}
+                        synchronized={visibleRelationshipIds === null}
+                        onSynchronizationChange={(enabled) =>
+                          saveVisibleRelationships(
+                            enabled
+                              ? null
+                              : useCanvasStore
+                                  .getState()
+                                  .edges.flatMap((edge) =>
+                                    edge.data &&
+                                    "relationshipId" in edge.data &&
+                                    !(
+                                      "hierarchy" in edge.data &&
+                                      edge.data.hierarchy
+                                    )
+                                      ? [edge.data.relationshipId]
+                                      : [],
+                                  ),
+                          )
+                        }
+                      />
                     )}
                     {relationships
                       .filter(

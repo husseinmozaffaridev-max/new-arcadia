@@ -44,12 +44,27 @@ export function getRelationshipTypeInfo(
 
 export function getEdgeVisual(
   type: RelationshipTypeValue | string,
+  fallbackType?: RelationshipTypeValue,
 ): RelationshipVisualSpec {
   return (
-    RELATIONSHIP_VISUAL[type as RelationshipTypeValue] ?? {
+    RELATIONSHIP_VISUAL[type as RelationshipTypeValue] ??
+    (fallbackType ? RELATIONSHIP_VISUAL[fallbackType] : undefined) ?? {
       strokeColor: "#94a3b8",
       strokeWidth: 1.5,
       arrowEnd: "arrow",
     }
   );
+}
+
+export function getDisplayedRelationshipType({
+  relationshipType,
+  capellaType,
+}: {
+  relationshipType: string;
+  capellaType?: string;
+}): string {
+  if (relationshipType !== "CapellaReferenceLink" || !capellaType) {
+    return relationshipType;
+  }
+  return capellaType === "PartDeploymentLink" ? "DeploymentLink" : capellaType;
 }

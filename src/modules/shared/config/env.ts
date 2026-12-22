@@ -9,7 +9,7 @@ const envSchema = z.object({
   NEXT_PUBLIC_APP_BASE_URL: z.url().default("http://localhost:3000"),
 
   // Api
-  API_BASE_URL: z.url().default("http://localhost:8000"),
+  API_BASE_URL: z.url().default("http://127.0.0.1:18080"),
 
   DATABASE_URL: z.string().default("file:./data/app.db"),
 });

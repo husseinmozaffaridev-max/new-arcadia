@@ -5,6 +5,7 @@ import {
   buildArchNodes,
   nodesToArchLayouts,
 } from "./arch-canvas";
+import { filterArchitecture } from "./architecture-filters";
 
 const relationships = [
   {
@@ -23,6 +24,81 @@ const relationships = [
   },
 ];
 const nodes = new Set(["a", "b"]);
+
+it("filters imported exchanges by their Capella type and ignores already hidden links when checking port usage", () => {
+  const elements: Element[] = [
+    {
+      id: "a",
+      name: "Output",
+      type: "SystemFunctionOutputPort",
+      parentId: null,
+      modelId: "sa",
+      status: "DRAFT",
+      createdAt: "",
+      updatedAt: "",
+    },
+    {
+      id: "b",
+      name: "Input",
+      type: "SystemFunctionInputPort",
+      parentId: null,
+      modelId: "sa",
+      status: "DRAFT",
+      createdAt: "",
+      updatedAt: "",
+    },
+  ];
+  const diagramNodes = buildArchNodes(
+    elements,
+    elements.map(({ id }) => ({
+      elementId: id,
+      position: { x: 0, y: 0 },
+      size: { width: 14, height: 14 },
+    })),
+    "sa",
+    "SAB",
+  );
+  const diagramEdges = buildArchEdges(
+    [
+      {
+        ...relationships[0],
+        type: "CapellaReferenceLink",
+        properties: {
+          capellaSemanticId: "ref",
+          capellaType: "FunctionalExchange",
+        },
+      },
+    ],
+    nodes,
+    "sa",
+    "SAB",
+  );
+  expect(diagramEdges).toHaveLength(1);
+  expect(
+    filterArchitecture(
+      diagramNodes,
+      diagramEdges,
+      ["hide-function-exchanges"],
+      new Set(),
+    ).edges[0].hidden,
+  ).toBe(true);
+  expect(
+    filterArchitecture(
+      diagramNodes,
+      diagramEdges,
+      ["hide-unused-ports"],
+      new Set(),
+    ).nodes.map((node) => Boolean(node.hidden)),
+  ).toEqual([false, false]);
+  expect(
+    filterArchitecture(
+      diagramNodes,
+      diagramEdges.map((edge) => ({ ...edge, hidden: true })),
+      ["hide-unused-ports"],
+      new Set(),
+    ).nodes.map((node) => node.hidden),
+  ).toEqual([true, true]);
+});
 
 describe("buildArchNodes", () => {
   it("renders an operational actor and its parent as separate OEBD tree nodes", () => {
@@ -241,5 +317,95 @@ describe("container resizing and parent-first ordering", () => {
         size: { width: 210, height: 95 },
       },
     ]);
+  });
+});
+
+describe("PAB deployment occurrences", () => {
+  it("uses the chosen deployed port without saving a duplicate element layout", () => {
+    const make = (
+      id: string,
+      type: Element["type"],
+      parentId: string | null = null,
+    ): Element => ({
+      id,
+      type,
+      name: id,
+      parentId,
+      modelId: "pa",
+      status: "DRAFT",
+      createdAt: "",
+      updatedAt: "",
+    });
+    const elements = [
+      make("a", "PhysicalNode"),
+      make("b", "PhysicalNode"),
+      make("service", "PhysicalComponent"),
+      make("consumer", "PhysicalComponent"),
+      make("out", "PhysicalComponentPort", "service"),
+      make("in", "PhysicalComponentPort", "consumer"),
+    ];
+    const layouts = elements.map((element, index) => ({
+      elementId: element.id,
+      position: { x: index * 240, y: 0 },
+      size: { width: 220, height: 100 },
+    }));
+    const first = {
+      id: "host-a",
+      name: "Primary host",
+      type: "DeploymentLink",
+      sourceElementId: "service",
+      targetElementId: "a",
+    };
+    const second = {
+      id: "host-b",
+      name: "Alternate host",
+      type: "DeploymentLink",
+      sourceElementId: "service",
+      targetElementId: "b",
+    };
+    const stream = {
+      id: "stream",
+      name: "Video stream",
+      type: "ComponentExchange",
+      sourceElementId: "out",
+      targetElementId: "in",
+      properties: { sourceDeploymentId: "host-b" },
+    };
+    const relationships = [first, second, stream];
+    const nodes = buildArchNodes(elements, layouts, "pa", "PAB", relationships);
+    const edges = buildArchEdges(
+      relationships,
+      new Set(nodes.map((node) => node.id)),
+      "pa",
+      "PAB",
+      elements,
+    );
+    expect(
+      nodes
+        .filter((node) => node.data.elementId === "service")
+        .map((node) => node.parentId),
+    ).toEqual(["a", "b"]);
+    expect(edges.find((edge) => edge.id === "stream")?.source).toBe(
+      "deployment:host-b:out",
+    );
+    expect(
+      nodesToArchLayouts(nodes).map((layout) => layout.elementId),
+    ).toHaveLength(elements.length);
+    const withoutHost = buildArchNodes(
+      elements,
+      layouts.filter((layout) => layout.elementId !== "b"),
+      "pa",
+      "PAB",
+      relationships,
+    );
+    expect(
+      buildArchEdges(
+        relationships,
+        new Set(withoutHost.map((node) => node.id)),
+        "pa",
+        "PAB",
+        elements,
+      ).some((edge) => edge.id === "stream"),
+    ).toBe(false);
   });
 });

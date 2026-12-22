@@ -3,15 +3,15 @@
 import { fail, type IRes, ok } from "@/modules/shared/utils/response";
 import { ClassDiagramPolicy } from "../../domain/policies/class-diagram";
 import {
-  ValidationPolicy,
   type ValidationIssue,
+  ValidationPolicy,
 } from "../../domain/policies/validation";
 import { getClassElementsByModelId } from "./get-class-elements-by-model-id";
 import { getClassRelationshipsByModelId } from "./get-class-relationships-by-model-id";
 import { getElementsByModelId } from "./get-elements-by-model-id";
 import { getModelsByProjectId } from "./get-models-by-project-id";
-import { getTraceLinksByProjectId } from "./get-trace-links-by-project-id";
 import { getRelationshipsByModelId } from "./get-relationships-by-model-id";
+import { getTraceLinksByProjectId } from "./get-trace-links-by-project-id";
 
 export type ValidateModelResponse = {
   issues: ValidationIssue[];
@@ -39,6 +39,7 @@ export async function validateModel(
       name: string;
       parentId: string | null;
       status: string;
+      properties?: Record<string, unknown>;
     }> = [];
 
     const allRelationships: Array<{
@@ -46,6 +47,7 @@ export async function validateModel(
       sourceElementId: string;
       targetElementId: string;
       type: string;
+      properties?: Record<string, unknown>;
     }> = [];
 
     const allClassElements: Array<{
@@ -96,6 +98,7 @@ export async function validateModel(
           name: el.name,
           parentId: el.parentId,
           status: el.properties.status,
+          properties: el.properties,
         });
       }
 
@@ -105,6 +108,7 @@ export async function validateModel(
           sourceElementId: r.sourceElementId,
           targetElementId: r.targetElementId,
           type: r.type,
+          properties: r.properties,
         });
       }
 

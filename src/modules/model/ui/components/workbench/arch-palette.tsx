@@ -39,7 +39,12 @@ export function ArchPalette({
 
       <ElementShapeList
         layer={layer}
-        types={palette.elementTypes}
+        types={palette.elementTypes.filter(
+          (type) =>
+            !["PhysicalPart", "PhysicalNodePart", "PhysicalActorPart"].includes(
+              type,
+            ),
+        )}
         counts={counts}
       />
 

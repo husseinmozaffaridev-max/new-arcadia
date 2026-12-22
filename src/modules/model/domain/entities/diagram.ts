@@ -5,11 +5,13 @@ export interface Viewport {
   x: number;
   y: number;
   zoom: number;
-  visibleRelationshipIds?: string[];
+  architectureFilters?: string[];
+  visibleRelationshipIds?: string[] | null;
 }
 
 export interface ElementLayout {
   elementId: string;
+  hidden?: boolean;
   position: { x: number; y: number };
   size: { width: number; height: number };
 }
@@ -139,8 +141,8 @@ export class Diagram extends Entity<string> {
       : null;
   }
 
-  setVisibleRelationships(ids: string[]): void {
-    this._visibleRelationshipIds = [...new Set(ids)];
+  setVisibleRelationships(ids: string[] | null): void {
+    this._visibleRelationshipIds = ids === null ? null : [...new Set(ids)];
     this._touch();
   }
 

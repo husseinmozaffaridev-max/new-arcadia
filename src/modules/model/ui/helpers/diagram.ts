@@ -68,6 +68,9 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
   },
   OAB: {
     elementTypes: [
+      "OperationalConstraint",
+      "OperationalMode",
+      "OperationalState",
       "OperationalEntity",
       "OperationalActor",
       "OperationalActivity",
@@ -75,6 +78,7 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
       "OperationalProcess",
     ],
     relationshipTypes: [
+      "ConstraintLink",
       "CommunicationMean",
       "FunctionalExchange",
       "Allocation",
@@ -164,6 +168,9 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
   },
   SAB: {
     elementTypes: [
+      "SystemConstraint",
+      "SystemMode",
+      "SystemState",
       "System",
       "SystemActor",
       "SystemFunction",
@@ -172,8 +179,11 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
       "SystemComponentPort",
       "SystemLinkPort",
       "SystemInterface",
+      "SystemFunctionalChain",
+      "SystemExchangeItem",
     ],
     relationshipTypes: [
+      "ConstraintLink",
       "ComponentExchange",
       "FunctionalExchange",
       "Allocation",
@@ -215,6 +225,9 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
   // ─── LA ───
   LAB: {
     elementTypes: [
+      "LogicalConstraint",
+      "LogicalMode",
+      "LogicalState",
       "LogicalComponent",
       "LogicalActor",
       "LogicalFunction",
@@ -223,8 +236,11 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
       "LogicalComponentPort",
       "LogicalLinkPort",
       "LogicalInterface",
+      "LogicalFunctionalChain",
+      "LogicalExchangeItem",
     ],
     relationshipTypes: [
+      "ConstraintLink",
       "ComponentExchange",
       "FunctionalExchange",
       "Allocation",
@@ -265,6 +281,12 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
   // ─── PA ───
   PAB: {
     elementTypes: [
+      "PhysicalConstraint",
+      "PhysicalMode",
+      "PhysicalState",
+      "PhysicalPart",
+      "PhysicalNodePart",
+      "PhysicalActorPart",
       "PhysicalComponent",
       "PhysicalNode",
       "PhysicalActor",
@@ -274,8 +296,11 @@ const DIAGRAM_PALETTE: Record<DiagramTypeValue, DiagramPalette> = {
       "PhysicalComponentPort",
       "PhysicalLinkPort",
       "PhysicalInterface",
+      "PhysicalFunctionalChain",
+      "PhysicalExchangeItem",
     ],
     relationshipTypes: [
+      "ConstraintLink",
       "ComponentExchange",
       "FunctionalExchange",
       "PhysicalLink",

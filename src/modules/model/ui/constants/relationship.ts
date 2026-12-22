@@ -22,6 +22,17 @@ export const RELATIONSHIP_VISUAL: Record<
   RelationshipTypeValue,
   RelationshipVisualSpec
 > = {
+  FunctionalChainProjection: { strokeColor: "#318047", strokeWidth: 1.5, arrowEnd: "none" },
+  ExchangeCategoryProjection: { strokeColor: "#5F7794", strokeWidth: 1.5, arrowEnd: "none" },
+  PhysicalPathProjection: { strokeColor: "#8D6139", strokeWidth: 1.5, arrowEnd: "none" },
+  SequenceLink: { strokeColor: "#388346", strokeWidth: 1.5, arrowEnd: "open-arrow" },
+  CapellaReferenceLink: { strokeColor: "#94A3B8", strokeWidth: 1.4, arrowEnd: "none", strokeDash: "4,3" },
+  ConstraintLink: {
+    strokeColor: "#64748B",
+    strokeWidth: 1,
+    arrowEnd: "none",
+    strokeDash: "3,3",
+  },
   PortAllocation: {
     strokeColor: "#64748B",
     strokeWidth: 1,

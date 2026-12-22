@@ -29,6 +29,7 @@ export type UpdateDiagramPayload = {
 export type UpdateDiagramLayoutPayload = {
   id: string;
   viewport?: Viewport;
+  visibleRelationshipIds?: string[] | null;
   elementLayouts?: ElementLayout[];
 };
 

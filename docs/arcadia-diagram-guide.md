@@ -398,9 +398,16 @@ Airline (OperationalEntity)
 
 - در OAB، Interaction بین دو فعالیت و Communication Mean بین دو عنصر عملیاتی برقرار می‌شود. دربرگیری فعالیت در موجودیت، اکتور یا نقش از رابطهٔ Allocation خوانده می‌شود.
 - در SAB، LAB و PAB، پورت تابع، پورت مؤلفه و پورت فیزیکی به عنصر مالک تعلق دارند. پورت را از پالت روی عنصر سازگار رها کنید. Functional Exchange از پورت خروجی به پورت ورودی و Component Exchange بین دو پورت مؤلفه برقرار می‌شود. Physical Link دو پورت فیزیکی را به هم وصل می‌کند.
-- Port Allocation پورت تابع را به پورت مؤلفه، یا پورت مؤلفه را به پورت فیزیکی مرتبط می‌کند. روابط Provided Interface و Required Interface به یک قرارداد Interface ارجاع می‌دهند.
+- در Port Allocation مبدأ پورت مؤلفه و مقصد پورت ورودی یا خروجی تابع است. در تخصیص پورت مؤلفه به پورت فیزیکی، مبدأ پورت فیزیکی و مقصد پورت مؤلفه است. روابط Provided Interface و Required Interface به یک قرارداد Interface ارجاع می‌دهند.
 - در هر چهار نما، پنل Diagram relationships ابزار Show allocations, deployments and ports را دارد. این ابزار تخصیص‌ها، استقرارها و پورت‌های متعلق به عناصر حاضر روی بوم را به همان نما اضافه می‌کند.
 - Validation برای بازیگر یا قابلیت SA که Realization معتبر به OA ندارد هشدار صادر می‌کند. پورت بدون مالک سازگار و رابطهٔ ناسازگار بین پورت‌ها خطای مدل هستند.
+
+## ابزارهای مدیریت Architecture Blank
+
+- در پنل **Diagram relationships**، گزینهٔ **Architecture tools** ابزارهای درج و حذف از نما، مدیریت Allocation، و درج عناصر از Scenario را ارائه می‌دهد. **Synchronize relationships** نمایش تبادل‌های مجاز بین عناصر روی بوم را همگام می‌کند.
+- **Operational Process** در OAB و **Functional Chain** در سه لایهٔ دیگر، توالی پیوستهٔ تبادل‌ها را نمایش می‌دهند.
+- در SAB، LAB و PAB می‌توان Functional Exchange را به Component Exchange تخصیص داد. **Exchange Items** داده‌های حمل‌شده در تبادل را مشخص می‌کند و **Interface from Exchanges** آیتم‌های تبادل و تخصیص‌های آن را در یک Interface موجود درج می‌کند.
+- در PAB، مؤلفهٔ مستقر روی چند نود در هر میزبان نمایش داده می‌شود. در ابزار تخصیص تبادل می‌توان استقرار مبدأ و مقصد Component Exchange را انتخاب کرد.
 
 ## جدول خلاصه دیاگرام‌ها
 

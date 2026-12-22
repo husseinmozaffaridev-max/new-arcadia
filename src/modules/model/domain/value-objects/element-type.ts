@@ -10,7 +10,11 @@ type OAElementValue =
   | "OperationalActivity"
   | "OperationalCapability"
   | "OperationalProcess"
-  | "OperationalRole";
+  | "OperationalRole"
+  | "OperationalConstraint"
+  | "OperationalMode"
+  | "OperationalState"
+  | "OperationalReferenceElement";
 
 type SAElementValue =
   | "System"
@@ -24,7 +28,14 @@ type SAElementValue =
   | "SystemLinkPort"
   | "SystemInterface"
   | "SystemComponent"
-  | "FunctionPort";
+  | "FunctionPort"
+  | "SystemFunctionalChain"
+  | "SystemExchangeItem"
+  | "SystemConstraint"
+  | "SystemMode"
+  | "SystemState"
+  | "SystemExchangeCategory"
+  | "SystemReferenceElement";
 
 type LAElementValue =
   | "LogicalComponent"
@@ -35,9 +46,18 @@ type LAElementValue =
   | "LogicalFunctionOutputPort"
   | "LogicalComponentPort"
   | "LogicalLinkPort"
-  | "LogicalInterface";
+  | "LogicalInterface"
+  | "LogicalFunctionalChain"
+  | "LogicalExchangeItem"
+  | "LogicalConstraint"
+  | "LogicalMode"
+  | "LogicalState"
+  | "LogicalReferenceElement";
 
 type PAElementValue =
+  | "PhysicalPart"
+  | "PhysicalNodePart"
+  | "PhysicalActorPart"
   | "PhysicalComponent"
   | "PhysicalNode"
   | "PhysicalFunction"
@@ -46,7 +66,15 @@ type PAElementValue =
   | "PhysicalFunctionOutputPort"
   | "PhysicalComponentPort"
   | "PhysicalLinkPort"
-  | "PhysicalInterface";
+  | "PhysicalInterface"
+  | "PhysicalFunctionalChain"
+  | "PhysicalExchangeItem"
+  | "PhysicalConstraint"
+  | "PhysicalMode"
+  | "PhysicalState"
+  | "PhysicalControlNode"
+  | "PhysicalPath"
+  | "PhysicalReferenceElement";
 
 type EPBSElementValue =
   | "EPBSArchitecture"
@@ -86,6 +114,105 @@ interface ElementTypeMeta {
 }
 
 const META: Record<ElementTypeValue, ElementTypeMeta> = {
+  SystemExchangeCategory: { label: "Exchange Category", labelFa: "دستهٔ تبادل", layer: Layer.SA, category: "process" },
+  PhysicalControlNode: { label: "Control Node", labelFa: "گره کنترل", layer: Layer.PA, category: "process" },
+  PhysicalPath: { label: "Physical Path", labelFa: "مسیر فیزیکی", layer: Layer.PA, category: "process" },
+  PhysicalReferenceElement: { label: "Capella reference", labelFa: "مرجع کپلا", layer: Layer.PA, category: "process" },
+
+  LogicalReferenceElement: { label: "Capella reference", labelFa: "مرجع کپلا", layer: Layer.LA, category: "process" },
+
+  SystemReferenceElement: { label: "Capella reference", labelFa: "مرجع کپلا", layer: Layer.SA, category: "process" },
+
+  OperationalReferenceElement: { label: "Capella reference", labelFa: "مرجع کپلا", layer: Layer.OA, category: "process" },
+
+  PhysicalConstraint: {
+    label: "Constraint",
+    labelFa: "قید",
+    layer: Layer.PA,
+    category: "process",
+  },
+  PhysicalMode: {
+    label: "Mode",
+    labelFa: "حالت کاری",
+    layer: Layer.PA,
+    category: "process",
+  },
+  PhysicalState: {
+    label: "State",
+    labelFa: "وضعیت",
+    layer: Layer.PA,
+    category: "process",
+  },
+
+  LogicalConstraint: {
+    label: "Constraint",
+    labelFa: "قید",
+    layer: Layer.LA,
+    category: "process",
+  },
+  LogicalMode: {
+    label: "Mode",
+    labelFa: "حالت کاری",
+    layer: Layer.LA,
+    category: "process",
+  },
+  LogicalState: {
+    label: "State",
+    labelFa: "وضعیت",
+    layer: Layer.LA,
+    category: "process",
+  },
+
+  SystemConstraint: {
+    label: "Constraint",
+    labelFa: "قید",
+    layer: Layer.SA,
+    category: "process",
+  },
+  SystemMode: {
+    label: "Mode",
+    labelFa: "حالت کاری",
+    layer: Layer.SA,
+    category: "process",
+  },
+  SystemState: {
+    label: "State",
+    labelFa: "وضعیت",
+    layer: Layer.SA,
+    category: "process",
+  },
+
+  OperationalConstraint: {
+    label: "Constraint",
+    labelFa: "قید",
+    layer: Layer.OA,
+    category: "process",
+  },
+  OperationalMode: {
+    label: "Mode",
+    labelFa: "حالت کاری",
+    layer: Layer.OA,
+    category: "process",
+  },
+  OperationalState: {
+    label: "State",
+    labelFa: "وضعیت",
+    layer: Layer.OA,
+    category: "process",
+  },
+
+  SystemExchangeItem: {
+    label: "Exchange Item",
+    labelFa: "آیتم تبادل",
+    layer: Layer.SA,
+    category: "process",
+  },
+  SystemFunctionalChain: {
+    label: "Functional Chain",
+    labelFa: "زنجیره عملکردی",
+    layer: Layer.SA,
+    category: "process",
+  },
   SystemInterface: {
     label: "Interface",
     labelFa: "رابط",
@@ -202,6 +329,18 @@ const META: Record<ElementTypeValue, ElementTypeMeta> = {
     layer: Layer.SA,
     category: "port",
   },
+  LogicalExchangeItem: {
+    label: "Exchange Item",
+    labelFa: "آیتم تبادل",
+    layer: Layer.LA,
+    category: "process",
+  },
+  LogicalFunctionalChain: {
+    label: "Functional Chain",
+    labelFa: "زنجیره عملکردی",
+    layer: Layer.LA,
+    category: "process",
+  },
   LogicalInterface: {
     label: "Interface",
     labelFa: "رابط",
@@ -257,6 +396,18 @@ const META: Record<ElementTypeValue, ElementTypeMeta> = {
     layer: Layer.LA,
     category: "capability",
   },
+  PhysicalExchangeItem: {
+    label: "Exchange Item",
+    labelFa: "آیتم تبادل",
+    layer: Layer.PA,
+    category: "process",
+  },
+  PhysicalFunctionalChain: {
+    label: "Functional Chain",
+    labelFa: "زنجیره عملکردی",
+    layer: Layer.PA,
+    category: "process",
+  },
   PhysicalInterface: {
     label: "Interface",
     labelFa: "رابط",
@@ -288,6 +439,24 @@ const META: Record<ElementTypeValue, ElementTypeMeta> = {
     category: "port",
   },
   // PA
+  PhysicalNodePart: {
+    label: "Node Part",
+    labelFa: "نمونه گره",
+    layer: Layer.PA,
+    category: "node",
+  },
+  PhysicalActorPart: {
+    label: "Actor Part",
+    labelFa: "نمونه بازیگر",
+    layer: Layer.PA,
+    category: "actor",
+  },
+  PhysicalPart: {
+    label: "Behavior Part",
+    labelFa: "نمونه مؤلفه رفتاری",
+    layer: Layer.PA,
+    category: "component",
+  },
   PhysicalComponent: {
     label: "Physical Component",
     labelFa: "مؤلفه فیزیکی",

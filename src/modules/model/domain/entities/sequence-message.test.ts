@@ -188,6 +188,7 @@ describe("SequenceMessage.toJSON", () => {
       sourceLifelineId: "lifeline-1",
       targetLifelineId: "lifeline-2",
       executionOrder: 2,
+      exchangeRelationshipId: null,
       exchangedItemId: null,
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-02T00:00:00.000Z",

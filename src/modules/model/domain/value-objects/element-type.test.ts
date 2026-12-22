@@ -34,10 +34,10 @@ describe("ElementType metadata", () => {
 
   it("groups types per layer", () => {
     const count = (layer: Layer) => ElementType.allForLayer(layer).length;
-    expect(count(Layer.OA)).toBe(7);
-    expect(count(Layer.SA)).toBe(12);
-    expect(count(Layer.LA)).toBe(9);
-    expect(count(Layer.PA)).toBe(9);
+    expect(count(Layer.OA)).toBe(11);
+    expect(count(Layer.SA)).toBe(19);
+    expect(count(Layer.LA)).toBe(15);
+    expect(count(Layer.PA)).toBe(20);
     expect(count(Layer.EPBS)).toBe(4);
   });
 

@@ -6,9 +6,16 @@ export function useUpdateElement() {
   const queryClient = useQueryClient();
   return useServerMutation({
     mutationFn: updateElement,
-    onSuccess: () => {
+    onSuccess: ({ data }) => {
       queryClient.invalidateQueries({ queryKey: ["workbench-data"] });
       queryClient.invalidateQueries({ queryKey: ["get-elements-by-model-id"] });
+      if (data.properties.capellaSemanticId) {
+        queryClient.invalidateQueries({ queryKey: ["get-element-by-id"] });
+        queryClient.invalidateQueries({
+          queryKey: ["get-relationships-by-model-id", data.modelId],
+        });
+        queryClient.invalidateQueries({ queryKey: ["get-element-relations"] });
+      }
     },
   });
 }

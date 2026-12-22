@@ -32,6 +32,7 @@ export async function getElementById(
       context: { token },
     });
 
+    cacheTag(`get-elements-by-model-id-${response.modelId}`);
     return ok(response);
   } catch (error) {
     return fail(error);
