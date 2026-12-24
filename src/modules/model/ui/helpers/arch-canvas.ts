@@ -478,9 +478,11 @@ export function buildArchEdges(
       type: "architecture-edge" as const,
       source: rel.sourceElementId,
       target: rel.targetElementId,
+      reconnectable: ["SAB","LAB","PAB"].includes(diagramType ?? "") && ["ComponentExchange","FunctionalExchange","PhysicalLink"].includes(rel.type),
       hidden: rel.properties?.capellaHidden === true,
       data: {
         name: rel.name,
+        capellaRoute: rel.properties?.capellaRoute as RelationshipEdgeData["capellaRoute"],
         ...(typeof rel.properties?.capellaType === "string"
           ? { capellaType: rel.properties.capellaType }
           : {}),

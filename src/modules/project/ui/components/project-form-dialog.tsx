@@ -39,7 +39,8 @@ export function ProjectFormDialog({
   const isEdit = !!project;
   const create = useCreateProject();
   const update = useUpdateProject();
-  const isPending = create.isPending || update.isPending;
+  const ife = useIFEProject();
+  const isPending = create.isPending || update.isPending || ife.isPending;
   const router = useRouter();
 
   const form = useForm<ProjectFormValues>({
@@ -80,8 +81,6 @@ export function ProjectFormDialog({
     [isEdit],
   );
 
-  const ife = useIFEProject();
-
   const handleSubmit: SubmitHandler<ProjectFormValues> = useCallback(
     (values) => {
       const payload = {
@@ -108,12 +107,32 @@ export function ProjectFormDialog({
             toast.error(error.message);
           },
           onSuccess: ({ data, message }) => {
-            onOpenChange(false);
-            toast.success(message);
-            router.refresh();
-            if (values.isSeed) {
-              ife.mutate(String(data.id));
+            const finish = () => {
+              onOpenChange(false);
+              router.refresh();
+            };
+            if (!values.isSeed) {
+              toast.success(message);
+              finish();
+              return;
             }
+            const seed = () =>
+              ife.mutate(String(data.id), {
+                onSuccess: () =>
+                  toast.success(
+                    "Project created with the complete IFE example",
+                  ),
+                onError: ({ message: reason }) =>
+                  toast.error(
+                    "Project created, but the IFE example could not be installed",
+                    {
+                      description: reason,
+                      action: { label: "Retry", onClick: seed },
+                    },
+                  ),
+                onSettled: finish,
+              });
+            seed();
           },
         });
       }

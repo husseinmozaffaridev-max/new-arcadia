@@ -4,6 +4,7 @@ import { cacheTag } from "next/cache";
 import { getProjectById } from "@/modules/project/presentation/server-actions/get-by-id";
 import { cookiesStorageService } from "@/modules/shared/infrastructure/services";
 import { fail, type IRes, ok } from "@/modules/shared/utils/response";
+import { installIfeExample } from "../../infrastructure/persistence/drizzle/install-ife-example";
 import type {
   ClassElementData,
   ClassElementTypeValue,
@@ -38,16 +39,19 @@ export async function getWorkbenchData(
       throw new Error("Invalid project ID");
     }
 
-    const [projectResult, modelsResult] = await Promise.all([
-      getProjectById(projectIdNum),
-      getModelsByProjectId(projectId),
-    ]);
+    const projectResult = await getProjectById(projectIdNum);
 
     const project = projectResult.data;
     if (!projectResult.success || !project) {
       throw new Error("Project not found");
     }
 
+    if (project.bundledExample === "ife") {
+      await installIfeExample(projectId, "shared");
+    }
+
+    const modelsResult = await getModelsByProjectId(projectId);
+    if (!modelsResult.success) throw new Error(modelsResult.message);
     const models = modelsResult.data ?? [];
 
     const modelData: WorkbenchModelData[] = await Promise.all(

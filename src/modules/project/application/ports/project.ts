@@ -10,6 +10,7 @@ export type Project = {
   name: string;
   description?: string;
   created_by: number;
+  bundled_example?: "ife" | null;
   role?: string;
   roles?: string[];
   permissions?: string[];

@@ -81,6 +81,9 @@ export class ValidationPolicy {
     }
 
     for (const el of ctx.elements) {
+      if (el.parentId) elementsWithRels.add(el.parentId);
+    }
+    for (const el of ctx.elements) {
       if (!elementsWithRels.has(el.id) && el.parentId === null) {
         issues.push({
           id: nextId(),
@@ -380,10 +383,38 @@ export class ValidationPolicy {
         .map((trace) => trace.sourceElementId),
     );
 
+    const functionKey = (el: ValidationContext["elements"][number]) =>
+      JSON.stringify([el.modelId, el.properties?.capellaSemanticId ?? el.id]);
+    const functionOwner = (el: ValidationContext["elements"][number]) => {
+      if (ElementType.tryFrom(el.type)?.isFunction()) return el;
+      if (!/Function(Input|Output)Port$/.test(el.type) || !el.parentId) return undefined;
+      const owner = elementById.get(el.parentId);
+      return owner && ElementType.tryFrom(owner.type)?.isFunction() ? owner : undefined;
+    };
+    const decomposedFunctions = new Set<string>();
+    for (const child of ctx.elements) {
+      const parent = child.parentId && elementById.get(child.parentId);
+      if (parent && ElementType.tryFrom(parent.type)?.isFunction() && ElementType.tryFrom(child.type)?.isFunction()) {
+        decomposedFunctions.add(functionKey(parent));
+      }
+    }
+
     // ── Rule 5b: Actor interactions must use a valid relation ────────────
     for (const rel of ctx.relationships) {
       const source = elementById.get(rel.sourceElementId);
       const target = elementById.get(rel.targetElementId);
+      if (source && target && (rel.type === "FunctionalExchange" || rel.type === "OperationalExchange")) {
+        const from = functionOwner(source), to = functionOwner(target);
+        if (from && to) {
+          const info = { relationshipId:rel.id, elementId:source.id, layer:source.layer as LayerValue, severity:"error" as const };
+          if (functionKey(from) === functionKey(to)) issues.push({
+            ...info,id:nextId(),rule:"DCOM_23",message:"A functional exchange cannot loop back to the same function or activity",
+          });
+          if (decomposedFunctions.has(functionKey(from)) || decomposedFunctions.has(functionKey(to))) issues.push({
+            ...info,id:nextId(),rule:"DCOM_20",message:"A functional exchange must connect leaf functions or activities",
+          });
+        }
+      }
       const allocated = rel.properties?.allocatedFunctionalExchangeIds;
       const conveyed = rel.properties?.conveyedExchangeItemIds;
       if (
@@ -659,7 +690,11 @@ export class ValidationPolicy {
       namesSeen.set(key, arr);
     }
     for (const [, ids] of Array.from(namesSeen)) {
-      if (ids.length > 1) {
+      const distinct = new Set(ids.map(id => {
+        const props = elementById.get(id)?.properties;
+        return props?.capellaSemanticId ? JSON.stringify([props.capellaType,props.capellaSemanticId]) : id;
+      }));
+      if (distinct.size > 1) {
         for (const id of ids) {
           const el = elementById.get(id);
           if (el) {

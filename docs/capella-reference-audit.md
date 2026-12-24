@@ -65,7 +65,7 @@ All 20 Architecture Blank views were imported and verified after reading them ba
 
 Project 8 now uses typed occurrences throughout the 20 imported views. The 44 formerly generic nodes comprise 38 exchange categories, 4 control nodes and 2 physical paths. Of the 186 formerly generic edges, 68 allocate component ports to function ports, 6 allocate physical ports to component ports, and 12 are sequence links. The other edges depict 73 functional chains, 20 exchange categories and 7 physical paths. These projections retain the underlying object's attributes and ordered involvement records separately from their graphical endpoints.
 
-The occurrence migration propagates matching captions, descriptions and supported scalar properties between records with the same model, original metaclass and semantic ID. Distinct graphical captions and layout remain local to each view. The original source record is retained as an import snapshot. Run `npx tsx --env-file=.env scripts/check-entertainment-occurrence-edits.ts 8` for a rolled-back database edit check in every view. The Remote diagnostic equipment SW view has no same-caption peer in the other reference diagrams and is checked for isolation. Structural edits, deletion, ordered involvement editing, routing, filters and full validation still require separate parity tests.
+The occurrence migration propagates matching captions, descriptions and supported scalar properties between records with the same model, original metaclass and semantic ID. Distinct graphical captions and layout remain local to each view. The original source record is retained as an import snapshot. Run `npx tsx --env-file=.env scripts/check-entertainment-occurrence-edits.ts 8` for a rolled-back database edit check in every view. The Remote diagnostic equipment SW view has no same-caption peer in the other reference diagrams and is checked for isolation. Model element deletion was exercised through the repository once per saved reference view. Each test removes a selected element, checks that its semantic peers and their layout entries are gone, and rolls back. Run `npx tsx --env-file=.env scripts/check-entertainment-deletion.ts 8`. The same rollback check deletes one semantic relationship in each view with an eligible edge and checks peer IDs and saved edge visibility. The chain graph editor can reorder its own involvement list while preserving the endpoints of sequence links. Structural editing, native chain involvement round trips, routing, filters and full validation still require separate parity tests.
 
 For an existing pre-upgrade database, apply `drizzle/migrations/capella_occurrences.sql` in a transaction, regenerate the JSON and run the importer with `--apply` to attach semantic records before `--verify`. Install the occurrence migration on a fresh database as well to enable shared edits.
 
@@ -90,26 +90,26 @@ To reproduce the inventory check, capture the fixture with `npx tsx --env-file=.
 
 | Capella representation | Saved nodes / edges | Fixture nodes / edges | Matching node / edge labels | Result |
 | --- | ---: | ---: | ---: | --- |
-| [LAB] IFE System - All Components, CEs | 47 / 12 | 26 / 15 | 1 / 0 | Reference view missing |
-| [LAB] [BUILD] Template | 70 / 0 | 26 / 15 | 1 / 0 | Reference view missing |
-| [LAB] [BUILD] All Components, Functions, CEs, FEs | 266 / 147 | 26 / 15 | 1 / 0 | Reference view missing |
-| [LAB][CTX] Watch Imposed Video on Cabin Screen FC | 55 / 27 | 26 / 15 | 1 / 0 | Reference view missing |
-| [LAB][CTX] Start Playing VOD Movie FC | 35 / 15 | 26 / 15 | 1 / 0 | Reference view missing |
-| [LAB][CTX] Broadcast Audio Announcement FC | 40 / 15 | 26 / 15 | 1 / 0 | Reference view missing |
-| [OAB] All Operational Activities and Entities | 31 / 25 | 9 / 7 | 8 / 2 | Reference view missing |
-| [OAB] High-Level Expected Activities | 13 / 0 | 9 / 7 | 4 / 0 | Reference view missing |
-| [PAB] Implementation and Behaviour Components | 100 / 29 | 24 / 15 | 0 / 0 | Reference view missing |
-| [PAB] Focus on Network Setup, Configuration and Tests | 36 / 12 | 24 / 15 | 0 / 0 | Reference view missing |
-| [PAB] [BUILD] All PCs, PFs, FEs | 346 / 140 | 24 / 15 | 0 / 0 | Reference view missing |
-| [PAB] [BUILD] Template | 151 / 7 | 24 / 15 | 0 / 0 | Reference view missing |
-| [PAB] [CTX] Watch Imposed Video on Cabin Screen FC | 99 / 38 | 24 / 15 | 0 / 0 | Reference view missing |
-| [PAB] [CTX] Start Playing VOD Movie FC | 88 / 36 | 24 / 15 | 0 / 0 | Reference view missing |
-| [PAB] Focus on SVDU Audio Video Playing | 39 / 13 | 24 / 15 | 0 / 0 | Reference view missing |
-| [PAB] Focus on Network Transport | 31 / 14 | 24 / 15 | 0 / 0 | Reference view missing |
-| [PAB] Remote diagnostic equipment SW | 32 / 26 | 24 / 15 | 0 / 0 | Reference view missing |
-| [SAB] High Level System Overview | 121 / 28 | 19 / 11 | 2 / 0 | Reference view missing |
-| [SAB] Top Level System Overview | 99 / 26 | 19 / 11 | 2 / 0 | Reference view missing |
-| [SAB] High Level System Overview with some FCs | 125 / 37 | 19 / 11 | 2 / 0 | Reference view missing |
+| [LAB] IFE System - All Components, CEs | 47 / 12 | 26 / 15 | 1 / 0 | Reference view missing | Pass | Pass (Part) |
+| [LAB] [BUILD] Template | 70 / 0 | 26 / 15 | 1 / 0 | Reference view missing | Pass | Pass (Part) |
+| [LAB] [BUILD] All Components, Functions, CEs, FEs | 266 / 147 | 26 / 15 | 1 / 0 | Reference view missing | Pass | Pass (Part) |
+| [LAB][CTX] Watch Imposed Video on Cabin Screen FC | 55 / 27 | 26 / 15 | 1 / 0 | Reference view missing | Pass | Pass (Part) |
+| [LAB][CTX] Start Playing VOD Movie FC | 35 / 15 | 26 / 15 | 1 / 0 | Reference view missing | Pass | Pass (Part) |
+| [LAB][CTX] Broadcast Audio Announcement FC | 40 / 15 | 26 / 15 | 1 / 0 | Reference view missing | Pass | Pass (Part) |
+| [OAB] All Operational Activities and Entities | 31 / 25 | 9 / 7 | 8 / 2 | Reference view missing | Pass | Pass (OperationalActivity) |
+| [OAB] High-Level Expected Activities | 13 / 0 | 9 / 7 | 4 / 0 | Reference view missing | Pass | Pass (OperationalActivity) |
+| [PAB] Implementation and Behaviour Components | 100 / 29 | 24 / 15 | 0 / 0 | Reference view missing | Pass | Pass (Part) |
+| [PAB] Focus on Network Setup, Configuration and Tests | 36 / 12 | 24 / 15 | 0 / 0 | Reference view missing | Pass | Pass (Part) |
+| [PAB] [BUILD] All PCs, PFs, FEs | 346 / 140 | 24 / 15 | 0 / 0 | Reference view missing | Pass | Pass (Part) |
+| [PAB] [BUILD] Template | 151 / 7 | 24 / 15 | 0 / 0 | Reference view missing | Pass | Pass (Part) |
+| [PAB] [CTX] Watch Imposed Video on Cabin Screen FC | 99 / 38 | 24 / 15 | 0 / 0 | Reference view missing | Pass | Pass (Part) |
+| [PAB] [CTX] Start Playing VOD Movie FC | 88 / 36 | 24 / 15 | 0 / 0 | Reference view missing | Pass | Pass (Part) |
+| [PAB] Focus on SVDU Audio Video Playing | 39 / 13 | 24 / 15 | 0 / 0 | Reference view missing | Pass | Pass (Part) |
+| [PAB] Focus on Network Transport | 31 / 14 | 24 / 15 | 0 / 0 | Reference view missing | Pass | Pass (Part) |
+| [PAB] Remote diagnostic equipment SW | 32 / 26 | 24 / 15 | 0 / 0 | Reference view missing | Pass | Pass (Part) |
+| [SAB] High Level System Overview | 121 / 28 | 19 / 11 | 2 / 0 | Reference view missing | Pass | Pass (SystemFunction) |
+| [SAB] Top Level System Overview | 99 / 26 | 19 / 11 | 2 / 0 | Reference view missing | Pass | Pass (Part) |
+| [SAB] High Level System Overview with some FCs | 125 / 37 | 19 / 11 | 2 / 0 | Reference view missing | Pass | Pass (SystemFunction) |
 
 The original editable fixture contained four seed views and did not include any of the 20 named reference views. The saved views in project 8 are verified by the import check above.
 
@@ -117,34 +117,37 @@ The original editable fixture contained four seed views and did not include any 
 
 The production-build Chrome check passed for each view listed below (2 OAB, 3 SAB, 6 LAB and 9 PAB). It opens each saved diagram and compares the identities of the nodes and edges present in the canvas DOM with the expected visible occurrences. The separate import check compares the stored representations with the installed Capella sample. The browser check does not compare pixels or exercise the editing tools.
 
-### OAB
+Chrome opened each view on a disposable project database, renamed one displayed node inline, reopened the view, deleted it from the model, reopened it again, and checked that its semantic peers had been removed. All 20 passed in the same run. A separate rendering test checked visible node/edge identities and finite SVG polylines. The import retained 491 manual and 156 rectilinear GMF routes. These checks do not compare exact anchor or label coordinates.
 
-- [OAB] All Operational Activities and Entities
-- [OAB] High-Level Expected Activities
+A separate Capella 7.1 workbench opened each of the 20 Sirius diagram editors using a temporary workspace and a copy of the bundled project. With each editor open, the test renamed a represented semantic element through a recording command, undid the rename, executed Capella's DeleteStructureCommand, verified detachment, undid deletion and verified restoration. The tests selected an element independently in each application. They did not compare the effects of deleting the same semantic ID across applications or drive Capella menu gestures.
 
-### SAB
+The reconnection integration test exercises functional exchanges, component exchanges and physical links on the imported model, checks the new endpoint on every peer occurrence, and rejects a stale edit. Imported chain records supply involvement and guard data to the graph editor. Complete interactive equivalence for reconnection, all Sirius filters, coordinate routing, chain persistence and Capella validation severities remains unverified.
 
-- [SAB] High Level System Overview
-- [SAB] Top Level System Overview
-- [SAB] High Level System Overview with some FCs
+The typed unused-port filters use the attached edge's metaclass as in Capella's Sirius service `isNodeWithoutEdge`. A port allocation does not count as a functional or component exchange. The validation checks now include `DCOM_20` (exchange on a decomposed function/activity) and `DCOM_23` (same function/activity at both ends), both with the ERROR severity from the installed FA validation plugin. Detection uses the current model's represented ownership and semantic identities. These are additional covered constraints, not a catalog-wide validation comparison.
 
-### LAB
+The importer now follows native chain references recursively, including functions, exchanges, ports and nested chains absent from the saved canvases. Project 8 resolves all 11 chain graphs (10 displayed chain nodes and the nested Broadcast VOD Movie chain). The chain-members check reorders and saves members through the application use case in a rollback transaction for every chain, then checks the stored order and sequence links. Native hierarchical links retain their source record and connect to their local chain-reference involvement in the editor.
 
-- [LAB] IFE System - All Components, CEs
-- [LAB] [BUILD] Template
-- [LAB] [BUILD] All Components, Functions, CEs, FEs
-- [LAB][CTX] Watch Imposed Video on Cabin Screen FC
-- [LAB][CTX] Start Playing VOD Movie FC
-- [LAB][CTX] Broadcast Audio Announcement FC
+Explicit ownership changes now update peer occurrences within the same model. A peer uses a matching owner occurrence from its view when available. If the view omits the owner, the model retains the selected owner's ID. The `scripts/check-entertainment-ownership.ts 8` test detaches one non-port element through the update use case in each of the 20 reference views, checks its peers, and rolls back. Reassignment and cross-view cycle detection also have policy tests.
 
-### PAB
-
-- [PAB] Implementation and Behaviour Components
-- [PAB] Focus on Network Setup, Configuration and Tests
-- [PAB] [BUILD] All PCs, PFs, FEs
-- [PAB] [BUILD] Template
-- [PAB] [CTX] Watch Imposed Video on Cabin Screen FC
-- [PAB] [CTX] Start Playing VOD Movie FC
-- [PAB] Focus on SVDU Audio Video Playing
-- [PAB] Focus on Network Transport
-- [PAB] Remote diagnostic equipment SW
+| Reference view | Stored nodes / edges | Visible nodes / edges checked in Chrome | Chrome rename + delete | Capella rename + delete + undo (semantic type) |
+| --- | ---: | ---: | --- | --- |
+| [LAB] IFE System - All Components, CEs | 47 / 12 | 47 / 12 | Pass | Pass (Part) |
+| [LAB] [BUILD] Template | 70 / 0 | 70 / 0 | Pass | Pass (Part) |
+| [LAB] [BUILD] All Components, Functions, CEs, FEs | 266 / 147 | 266 / 100 | Pass | Pass (Part) |
+| [LAB][CTX] Watch Imposed Video on Cabin Screen FC | 55 / 27 | 55 / 26 | Pass | Pass (Part) |
+| [LAB][CTX] Start Playing VOD Movie FC | 35 / 15 | 35 / 15 | Pass | Pass (Part) |
+| [LAB][CTX] Broadcast Audio Announcement FC | 40 / 15 | 40 / 15 | Pass | Pass (Part) |
+| [OAB] All Operational Activities and Entities | 31 / 25 | 31 / 23 | Pass | Pass (OperationalActivity) |
+| [OAB] High-Level Expected Activities | 13 / 0 | 13 / 0 | Pass | Pass (OperationalActivity) |
+| [PAB] Implementation and Behaviour Components | 100 / 29 | 100 / 21 | Pass | Pass (Part) |
+| [PAB] Focus on Network Setup, Configuration and Tests | 36 / 12 | 36 / 12 | Pass | Pass (Part) |
+| [PAB] [BUILD] All PCs, PFs, FEs | 346 / 140 | 346 / 131 | Pass | Pass (Part) |
+| [PAB] [BUILD] Template | 151 / 7 | 151 / 0 | Pass | Pass (Part) |
+| [PAB] [CTX] Watch Imposed Video on Cabin Screen FC | 99 / 38 | 99 / 33 | Pass | Pass (Part) |
+| [PAB] [CTX] Start Playing VOD Movie FC | 88 / 36 | 88 / 34 | Pass | Pass (Part) |
+| [PAB] Focus on SVDU Audio Video Playing | 39 / 13 | 39 / 11 | Pass | Pass (Part) |
+| [PAB] Focus on Network Transport | 31 / 14 | 31 / 14 | Pass | Pass (Part) |
+| [PAB] Remote diagnostic equipment SW | 32 / 26 | 32 / 26 | Pass | Pass (Part) |
+| [SAB] High Level System Overview | 121 / 28 | 87 / 28 | Pass | Pass (SystemFunction) |
+| [SAB] Top Level System Overview | 99 / 26 | 65 / 26 | Pass | Pass (Part) |
+| [SAB] High Level System Overview with some FCs | 125 / 37 | 91 / 28 | Pass | Pass (SystemFunction) |

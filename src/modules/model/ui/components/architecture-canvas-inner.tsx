@@ -23,6 +23,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { reconnectArchitecturePort } from "../../presentation/server-actions/reconnect-architecture-port";
 import { ConnectionPolicy } from "../../domain/policies/connection";
 import { getElementPlacementError } from "../actions/element-actions";
 import { useConnectElements } from "../clients/connect-elements";
@@ -493,9 +494,14 @@ export function ArchitectureCanvasInner({
     for (const node of sortNodesParentsFirst(diagramNodes)) {
       if (node.parentId && removed.has(node.parentId)) removed.add(node.id);
     }
-    const layouts = nodesToArchLayouts(diagramNodes).filter(
-      (layout) => !removed.has(layout.elementId),
+    const layoutsById = new Map(
+      diagram.elementLayouts.map(layout => [layout.elementId, layout]),
     );
+    for (const layout of nodesToArchLayouts(diagramNodes)) {
+      layoutsById.set(layout.elementId, { ...layoutsById.get(layout.elementId), ...layout });
+    }
+    for (const id of removed) layoutsById.delete(id);
+    const layouts = [...layoutsById.values()];
     updateDiagramLayout.mutate(
       { id: diagram.id, elementLayouts: layouts },
       {
@@ -1699,6 +1705,19 @@ export function ArchitectureCanvasInner({
             onDragOver={handleDragOver}
             onNodesChange={onNodesChange}
             onConnect={canEdit ? handleConnect : undefined}
+            edgesReconnectable={false}
+            onReconnect={canEdit ? async (edge, next) => {
+              const end = next.source !== edge.source ? "source" : "target";
+              const id = next[end];
+              if (!id || id === edge[end]) return;
+              const previous = relationships.find(r => r.id === edge.id);
+              const destination = nodes.find(n => n.id === id);
+              if (!previous || !destination || !modelId) return;
+              const result = await reconnectArchitecturePort({modelId, edgeId:edge.id,end,
+                portId:destination.data.elementId, previousPortId:end==="source"?previous.sourceElementId:previous.targetElementId});
+              if (!result.success) return toast.error(result.message);
+              await relationQueryClient.invalidateQueries({queryKey:getRelationshipsByModelIdKey(modelId)});
+            } : undefined}
             connectionMode={
               isArchitectureBlank(diagram.type)
                 ? ConnectionMode.Loose
@@ -1729,6 +1748,8 @@ export function ArchitectureCanvasInner({
                   {ARCHITECTURE_FILTERS.filter(
                     ([id]) =>
                       (id !== "hide-roles" || diagram.type === "OAB") &&
+                      (!["hide-unused-physical-ports","hide-node-components","hide-behavior-components","hide-port-allocations"].includes(id) || diagram.type === "PAB") &&
+                      (!["hide-unused-function-ports","hide-unused-component-ports","hide-functional-exchange-names","hide-component-exchange-names","hide-physical-link-names"].includes(id) || diagram.type !== "OAB") &&
                       ((id !== "hide-physical-links" &&
                         id !== "hide-deployments") ||
                         diagram.type === "PAB"),

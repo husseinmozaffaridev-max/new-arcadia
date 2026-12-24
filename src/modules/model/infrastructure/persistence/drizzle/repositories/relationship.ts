@@ -11,6 +11,9 @@ import {
   type RelationshipProperties,
 } from "../../../../domain/entities/relationship";
 import { db } from "../client";
+import { elements } from "../schemas/element";
+import { DrizzleElementRepository } from "./element";
+import { diagrams } from "../schemas/diagram";
 import { relationships } from "../schemas/relationship";
 
 type RelRow = typeof relationships.$inferSelect;
@@ -31,10 +34,17 @@ function toRelationship(row: RelRow): Relationship {
 }
 
 export class DrizzleRelationshipRepository implements IRelationshipRepository {
+  constructor(
+    private readonly client: Pick<
+      typeof db,
+      "select" | "insert" | "update" | "transaction"
+    > = db,
+  ) {}
+
   async findRelationshipsByModelId(
     query: FindRelationshipsByModelIdQuery,
   ): Promise<Relationship[]> {
-    const rows = await db
+    const rows = await this.client
       .select()
       .from(relationships)
       .where(eq(relationships.modelId, query.modelId))
@@ -45,7 +55,7 @@ export class DrizzleRelationshipRepository implements IRelationshipRepository {
   async createRelationship(
     payload: CreateRelationshipPayload,
   ): Promise<Relationship> {
-    const response = await db
+    const response = await this.client
       .insert(relationships)
       .values({
         modelId: payload.modelId,
@@ -65,7 +75,7 @@ export class DrizzleRelationshipRepository implements IRelationshipRepository {
   async updateRelationship(
     payload: UpdateRelationshipPayload,
   ): Promise<Relationship> {
-    const response = await db
+    const response = await this.client
       .update(relationships)
       .set({
         name: payload.name,
@@ -95,44 +105,94 @@ export class DrizzleRelationshipRepository implements IRelationshipRepository {
   async removeRelationship(
     payload: RemoveRelationshipPayload,
   ): Promise<boolean> {
-    return db.transaction(async (tx) => {
-      const [removed] = await tx
-        .delete(relationships)
+    return this.client.transaction(async (tx) => {
+      const [selected] = await tx
+        .select()
+        .from(relationships)
         .where(eq(relationships.id, payload.id))
+        .for("update");
+      if (!selected) return false;
+      const props = selected.properties as Record<string, unknown>;
+      const shared =
+        typeof props.capellaSemanticId === "string" &&
+        !!props.capellaSemanticId &&
+        typeof props.capellaType === "string" &&
+        !!props.capellaType;
+      const deleted = await tx
+        .delete(relationships)
+        .where(
+          shared
+            ? and(
+                eq(relationships.modelId, selected.modelId),
+                sql`${relationships.properties}->>'capellaSemanticId' = ${props.capellaSemanticId}`,
+                sql`${relationships.properties}->>'capellaType' = ${props.capellaType}`,
+              )
+            : eq(relationships.id, selected.id),
+        )
         .returning();
-      if (!removed) return false;
-      if (removed.type === "FunctionalExchange") {
-        await tx
-          .update(relationships)
-          .set({
-            properties: sql`jsonb_set(${relationships.properties}, '{allocatedFunctionalExchangeIds}',
-            (${relationships.properties}->'allocatedFunctionalExchangeIds') - ${removed.id}::text)`,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(relationships.modelId, removed.modelId),
-              eq(relationships.type, "ComponentExchange"),
-              sql`${relationships.properties}->'allocatedFunctionalExchangeIds' ? ${removed.id}`,
-            ),
-          );
-      }
-      if (removed.type === "DeploymentLink") {
-        for (const key of ["sourceDeploymentId", "targetDeploymentId"]) {
+      const ids = sql.param(deleted.map((row) => row.id));
+      await tx
+        .update(diagrams)
+        .set({
+          viewport: sql`jsonb_set(${diagrams.viewport}, '{visibleRelationshipIds}',
+          (${diagrams.viewport}->'visibleRelationshipIds') - ${ids}::text[])`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(diagrams.modelId, selected.modelId),
+            sql`jsonb_typeof(${diagrams.viewport}->'visibleRelationshipIds') = 'array'
+          AND (${diagrams.viewport}->'visibleRelationshipIds') ?| ${ids}::text[]`,
+          ),
+        );
+      for (const removed of deleted) {
+        if (removed.type === "FunctionalExchange") {
           await tx
             .update(relationships)
             .set({
-              properties: sql`${relationships.properties} - ${key}::text`,
+              properties: sql`jsonb_set(${relationships.properties}, '{allocatedFunctionalExchangeIds}',
+            (${relationships.properties}->'allocatedFunctionalExchangeIds') - ${removed.id}::text)`,
               updatedAt: new Date(),
             })
             .where(
               and(
                 eq(relationships.modelId, removed.modelId),
                 eq(relationships.type, "ComponentExchange"),
-                sql`${relationships.properties}->>${key}::text = ${removed.id}`,
+                sql`${relationships.properties}->'allocatedFunctionalExchangeIds' ? ${removed.id}`,
               ),
             );
         }
+        if (removed.type === "DeploymentLink") {
+          for (const key of ["sourceDeploymentId", "targetDeploymentId"]) {
+            await tx
+              .update(relationships)
+              .set({
+                properties: sql`${relationships.properties} - ${key}::text`,
+                updatedAt: new Date(),
+              })
+              .where(
+                and(
+                  eq(relationships.modelId, removed.modelId),
+                  eq(relationships.type, "ComponentExchange"),
+                  sql`${relationships.properties}->>${key}::text = ${removed.id}`,
+                ),
+              );
+          }
+        }
+      }
+      if (shared && selected.type.endsWith("Projection")) {
+        const [box] = await tx
+          .select({ id: elements.id })
+          .from(elements)
+          .where(
+            and(
+              eq(elements.modelId, selected.modelId),
+              sql`${elements.properties}->>'capellaSemanticId' = ${props.capellaSemanticId}`,
+              sql`${elements.properties}->>'capellaType' = ${props.capellaType}`,
+            ),
+          )
+          .limit(1);
+        if (box) await new DrizzleElementRepository(tx).removeElement(box);
       }
       return true;
     });

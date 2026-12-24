@@ -10,6 +10,15 @@ export const ARCHITECTURE_FILTERS = [
   ["hide-actors", "Hide actors"],
   ["hide-physical-links", "Hide physical links"],
   ["hide-deployments", "Hide deployed components"],
+  ["hide-unused-function-ports", "Hide function ports without exchanges"],
+  ["hide-unused-component-ports", "Hide component ports without exchanges"],
+  ["hide-unused-physical-ports", "Hide physical ports without links"],
+  ["hide-node-components", "Hide node physical components"],
+  ["hide-behavior-components", "Hide behavior physical components"],
+  ["hide-port-allocations", "Hide component port allocations"],
+  ["hide-functional-exchange-names", "Hide functional exchange names"],
+  ["hide-component-exchange-names", "Hide component exchange names"],
+  ["hide-physical-link-names", "Hide physical link names"],
   ["hide-unused-ports", "Hide ports without exchanges"],
   ["hide-allocated-exchanges", "Hide allocated functional exchanges"],
 ] as const;
@@ -42,6 +51,10 @@ export function filterArchitecture(
           type,
         )) ||
       (enabled.has("hide-physical-links") && type === "PhysicalLink") ||
+      (enabled.has("hide-port-allocations") &&
+        edge.data &&
+        "capellaType" in edge.data &&
+        edge.data.capellaType === "ComponentPortAllocation") ||
       (enabled.has("hide-deployments") && type === "DeploymentLink") ||
       (enabled.has("hide-allocated-exchanges") &&
         allocatedExchangeIds.has(edge.id))
@@ -60,6 +73,16 @@ export function filterArchitecture(
   const connectedPorts = new Set(
     remaining.flatMap((edge) => [edge.source, edge.target]),
   );
+  // Sirius tests the metaclass of each attached diagram edge, including hidden edges.
+  const incident = new Map<string, Set<string>>();
+  for (const edge of edges) {
+    const kind = relationshipType(edge);
+    for (const port of [edge.source, edge.target]) {
+      const types = incident.get(port) ?? new Set<string>();
+      types.add(kind);
+      incident.set(port, types);
+    }
+  }
   const deployedIds = new Set(
     edges
       .filter((edge) => relationshipType(edge) === "DeploymentLink")
@@ -79,9 +102,22 @@ export function filterArchitecture(
       (enabled.has("hide-roles") && type === "OperationalRole") ||
       (enabled.has("hide-actors") && category === "actor") ||
       (enabled.has("hide-deployments") && deployedIds.has(node.id)) ||
+      (enabled.has("hide-node-components") &&
+        ["PhysicalNode", "PhysicalNodePart"].includes(type)) ||
+      (enabled.has("hide-behavior-components") &&
+        ["PhysicalComponent", "PhysicalPart"].includes(type)) ||
       (enabled.has("hide-unused-ports") &&
         category === "port" &&
-        !connectedPorts.has(node.id))
+        !connectedPorts.has(node.id)) ||
+      (enabled.has("hide-unused-function-ports") &&
+        /Function(Input|Output)Port$/.test(type) &&
+        !incident.get(node.id)?.has("FunctionalExchange")) ||
+      (enabled.has("hide-unused-component-ports") &&
+        type.endsWith("ComponentPort") &&
+        !incident.get(node.id)?.has("ComponentExchange")) ||
+      (enabled.has("hide-unused-physical-ports") &&
+        type.endsWith("LinkPort") &&
+        !incident.get(node.id)?.has("PhysicalLink"))
     ) {
       hidden.add(node.id);
     }
@@ -96,7 +132,15 @@ export function filterArchitecture(
     edges: edges.map((edge) =>
       hideEdge(edge) || hidden.has(edge.source) || hidden.has(edge.target)
         ? { ...edge, hidden: true }
-        : edge,
+        : edge.data &&
+            ((enabled.has("hide-functional-exchange-names") &&
+              relationshipType(edge) === "FunctionalExchange") ||
+              (enabled.has("hide-component-exchange-names") &&
+                relationshipType(edge) === "ComponentExchange") ||
+              (enabled.has("hide-physical-link-names") &&
+                relationshipType(edge) === "PhysicalLink"))
+          ? { ...edge, data: { ...edge.data, hideLabel: true } }
+          : edge,
     ),
   };
 }

@@ -74,6 +74,11 @@ it("filters imported exchanges by their Capella type and ignores already hidden 
     "SAB",
   );
   expect(diagramEdges).toHaveLength(1);
+  expect(filterArchitecture(diagramNodes,diagramEdges.map(edge=>({...edge,hidden:true})),
+    ["hide-unused-function-ports"],new Set()).nodes.map(node=>Boolean(node.hidden))).toEqual([false,false]);
+  expect(filterArchitecture(diagramNodes,diagramEdges.map(edge=>({...edge,data:{...edge.data!, relationshipType:"PortAllocation" as const}})),
+    ["hide-unused-function-ports"],new Set()).nodes.every(node=>node.hidden)).toBe(true);
+
   expect(
     filterArchitecture(
       diagramNodes,

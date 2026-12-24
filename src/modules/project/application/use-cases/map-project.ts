@@ -12,6 +12,7 @@ export type ProjectView = {
   name: string;
   description?: string;
   createdBy: number;
+  bundledExample?: "ife";
   /** All roles held by the requesting user (multi-role union model). */
   roles: ProjectRoleName[];
   /** Primary role for single-role display contexts (roles[0]). */
@@ -35,6 +36,7 @@ export function toProjectView(raw: Project, userId: number): ProjectView {
     name: raw.name,
     description: raw.description,
     createdBy: raw.created_by ?? userId,
+    ...(raw.bundled_example === "ife" && { bundledExample: "ife" }),
     roles: access.roles,
     role: access.roles[0],
     permissions: access.permissions,

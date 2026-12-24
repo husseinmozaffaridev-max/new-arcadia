@@ -1,3 +1,4 @@
+import { importedChainGraph } from "../src/modules/model/ui/helpers/imported-chain-graph";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -24,7 +25,18 @@ import {
 } from "../src/modules/model/ui/helpers/arch-canvas";
 
 const layers = { OAB: "OA", SAB: "SA", LAB: "LA", PAB: "PA" } as const;
+type ChainMember = {
+  semanticId: string;
+  type: string;
+  originalType: string;
+  name: string;
+  parent?: string;
+  source?: string;
+  target?: string;
+  semanticRecord?: Record<string, unknown>;
+};
 type ReferenceView = {
+  chainMembers?: ChainMember[];
   id: string;
   type: keyof typeof layers;
   name: string;
@@ -41,6 +53,7 @@ type ReferenceView = {
     }
   >;
   edges: Array<{
+    route?: { routing: string; points: number[][] };
     id: string;
     semanticId: string;
     originalType: string;
@@ -180,6 +193,8 @@ function verifyCanvas(
     assert.equal(edge.data?.name, expected.name);
     assert.equal(edge.data?.capellaType, expected.originalType);
     assert.deepEqual(properties?.capellaRecord, expected.semanticRecord);
+    if (expected.route)
+      assert.deepEqual(properties?.capellaRoute, expected.route);
     if (expected.semanticRecord) {
       assert.equal(
         edge.data?.relationshipType,
@@ -255,6 +270,16 @@ async function main() {
               );
             }
             if (!verify) {
+              const routes = view.edges
+                .filter((edge) => edge.route)
+                .map((edge) => ({ id: edge.id, route: edge.route }));
+              if (routes.length)
+                await tx.execute(sql`
+                UPDATE relationships r SET properties = r.properties || jsonb_build_object('capellaRoute', e.route)
+                FROM jsonb_to_recordset(${JSON.stringify(routes)}::jsonb) AS e(id text,route jsonb)
+                WHERE r.model_id = ${modelId} AND r.properties->>'capellaRepresentationId' = ${view.id}
+                  AND r.properties->>'capellaGraphicalId' = e.id AND r.properties->'capellaRoute' IS DISTINCT FROM e.route
+              `);
               for (const [table, items] of [
                 [elements, view.nodes],
                 [relationships, view.edges],
@@ -353,6 +378,7 @@ async function main() {
                 ...(edge.semanticRecord && {
                   capellaRecord: edge.semanticRecord,
                 }),
+                ...(edge.route && { capellaRoute: edge.route }),
                 capellaType: edge.originalType,
                 capellaRepresentationId: view.id,
                 capellaHidden: edge.hidden,
@@ -393,6 +419,100 @@ async function main() {
           fallbackEdges += counts.fallbackEdges;
           verified++;
           imported++;
+        }
+        const members =
+          views.find((view) => view.type === type && view.chainMembers)
+            ?.chainMembers ?? [];
+        if (members.length) {
+          const known = new Map<string, string>();
+          for (const table of [elements, relationships] as const) {
+            const rows = await tx
+              .select({
+                id: table.id,
+                semantic: sql<string>`${table.properties}->>'capellaSemanticId'`,
+              })
+              .from(table)
+              .where(eq(table.modelId, modelId))
+              .orderBy(table.id);
+            for (const row of rows)
+              if (row.semantic)
+                known.set(
+                  (table === elements ? "node:" : "edge:") + row.semantic,
+                  row.id,
+                );
+          }
+          const nodeId = (semantic: string) => {
+            const id = known.get("node:" + semantic);
+            assert(id, `Missing chain dependency ${semantic}`);
+            return id;
+          };
+          for (const member of members) {
+            const edge = member.originalType === "FunctionalExchange";
+            const key = (edge ? "edge:" : "node:") + member.semanticId;
+            if (known.has(key)) continue;
+            assert(!verify, `Missing semantic chain member: ${member.name}`);
+            const row = {
+              id: randomUUID(),
+              modelId,
+              name: member.name,
+              type: member.type,
+              properties: {
+                status: "DRAFT",
+                capellaSemanticId: member.semanticId,
+                capellaType: member.originalType,
+                capellaRecord: member.semanticRecord,
+              },
+            };
+            if (edge) {
+              assert(member.source && member.target);
+              await tx
+                .insert(relationships)
+                .values({
+                  ...row,
+                  sourceElementId: nodeId(member.source),
+                  targetElementId: nodeId(member.target),
+                });
+            } else {
+              assert.equal(ElementType.from(member.type).layer.value, layer);
+              await tx
+                .insert(elements)
+                .values({
+                  ...row,
+                  layer,
+                  parentId: member.parent ? nodeId(member.parent) : null,
+                });
+            }
+            known.set(key, row.id);
+          }
+          const readOccurrences = async (
+            table: typeof elements | typeof relationships,
+          ) =>
+            tx
+              .select({
+                id: table.id,
+                properties: sql<Record<string, unknown>>`${table.properties}`,
+              })
+              .from(table)
+              .where(eq(table.modelId, modelId))
+              .orderBy(table.id);
+          const modelNodes = await readOccurrences(elements);
+          const modelEdges = await readOccurrences(relationships);
+          for (const chain of modelNodes.filter(
+            (row) => row.properties.capellaType === "FunctionalChain",
+          )) {
+            if (chain.properties.chainGraph) continue;
+            const graph = importedChainGraph(chain, modelNodes, modelEdges);
+            assert(
+              graph && !verify,
+              `Missing editable graph on imported chain ${chain.id}`,
+            );
+            await tx
+              .update(elements)
+              .set({
+                properties: sql`${elements.properties} || jsonb_build_object('chainGraph', ${JSON.stringify(graph)}::jsonb)`,
+              })
+              .where(eq(elements.id, chain.id));
+          }
         }
       }
       console.log(

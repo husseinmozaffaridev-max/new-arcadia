@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 import json
+import re
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -108,6 +109,19 @@ def extract(directory):
         visuals = [item for item in representation.iter()
                    if kind(item) in NODES | {"DEdge"} and target_id(item) in by_id]
         notation = notation_records(representation, {item.get("uid") for item in visuals})
+        routes = {}
+        for edge in representation.findall("./ownedAnnotationEntries/data/edges"):
+            bends = edge.find("bendpoints")
+            style = next((s for s in edge.findall("styles") if kind(s) == "ConnectorStyle"), None)
+            if bends is not None and kind(bends) == "RelativeBendpoints":
+                points = [[int(v) for v in re.findall(r"-?\d+", group)]
+                          for group in re.findall(r"\[([^\]]+)\]", bends.get("points", ""))]
+                if any(len(point) != 4 for point in points):
+                    raise ValueError(f"Invalid relative bendpoints in {name}")
+                routes[edge.get("element")] = {
+                    "routing": style.get("routing", "Manual") if style is not None else "Manual",
+                    "points": points,
+                }
         nodes, edges = [], []
         for visual in visuals:
             uid = visual.attrib["uid"]
@@ -122,7 +136,7 @@ def extract(directory):
                 details = {"semanticRecord": semantic_record(source)}
             label = visual.get("name") or source.get("name", "")
             if kind(visual) == "DEdge":
-                edges.append({**details, "id": uid, "semanticId": semantic_id, "originalType": original_type,
+                edges.append({**details, **({"route": routes[uid]} if uid in routes else {}), "id": uid, "semanticId": semantic_id, "originalType": original_type,
                               "name": label, "source": visual.attrib["sourceNode"], "target": visual.attrib["targetNode"],
                               "hidden": notation.get(uid, (0, 0, 0, 0, None, False))[5]})
                 continue
@@ -141,6 +155,41 @@ def extract(directory):
         if any(edge["source"] not in node_ids or edge["target"] not in node_ids for edge in edges):
             raise ValueError(f"{name} has an unresolved visual endpoint")
         result.append({"id": view_id, "name": name, "type": layer, "nodes": nodes, "edges": edges})
+    parent_of = {child: parent for parent in semantics.iter() for child in parent}
+    for layer in LAYERS:
+        diagrams = [v for v in result if v["type"] == layer]
+        seen = set()
+        members = []
+
+        def include(identifier):
+            if identifier in seen:
+                return
+            seen.add(identifier)
+            item = by_id[identifier]
+            original = kind(item)
+            record = {"semanticId": identifier, "originalType": original, "name": item.get("name", "")}
+            if original == "FunctionalExchange":
+                for end in ("source", "target"):
+                    record[end] = item.attrib[end].lstrip("#")
+                    include(record[end])
+                record["type"] = original
+            else:
+                record["type"] = native_element(item, PREFIX[layer], by_id)
+                if original in {"FunctionInputPort", "FunctionOutputPort"}:
+                    record["parent"] = parent_of[item].attrib["id"]
+                    include(record["parent"])
+                if original == "FunctionalChain":
+                    record["semanticRecord"] = semantic_record(item)
+                    for child in item:
+                        if child.get("involved"):
+                            include(child.attrib["involved"].lstrip("#"))
+            members.append(record)
+
+        for view in diagrams:
+            for occurrence in view["nodes"] + view["edges"]:
+                if occurrence["originalType"] == "FunctionalChain":
+                    include(occurrence["semanticId"])
+        diagrams[0]["chainMembers"] = members
     if Counter(view["type"] for view in result) != {"OAB": 2, "SAB": 3, "LAB": 6, "PAB": 9}:
         raise ValueError("Expected the 20 Capella 7.1 Entertainment Architecture Blank views")
     return result

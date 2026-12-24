@@ -6,6 +6,7 @@ import {
   type EdgeProps,
   getBezierPath,
 } from "@xyflow/react";
+import { importedEdgePath } from "../helpers/imported-edge-path";
 import { memo, useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { getElementRelationsKey } from "../clients/get-element-relations";
@@ -98,14 +99,15 @@ function ArchitectureEdgeComponent({
   const [editName, setEditName] = useState(data?.name ?? "");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const [edgePath, labelX, labelY] = getBezierPath({
+  const endpoints = {
     sourceX,
     sourceY,
     sourcePosition,
     targetX,
     targetY,
     targetPosition,
-  });
+  };
+  const [edgePath,labelX,labelY] = data?.capellaRoute ? importedEdgePath(data.capellaRoute,endpoints) : getBezierPath(endpoints);
 
   const displayType = data && getDisplayedRelationshipType(data);
   const spec =
@@ -113,7 +115,7 @@ function ArchitectureEdgeComponent({
       ? getEdgeVisual(displayType, data?.relationshipType)
       : null;
 
-  const edgeLabel = data?.hierarchy
+  const edgeLabel = data?.hideLabel || data?.hierarchy
     ? ""
     : data?.name?.trim() ||
       (displayType ? getRelationshipTypeInfo(displayType).label : "");

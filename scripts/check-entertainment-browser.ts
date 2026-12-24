@@ -7,7 +7,13 @@ type ReferenceView = {
   id: string;
   name: string;
   nodes: { id: string; hidden: boolean }[];
-  edges: { id: string; hidden: boolean; source: string; target: string }[];
+  edges: {
+    id: string;
+    hidden: boolean;
+    source: string;
+    target: string;
+    route?: { routing: string };
+  }[];
 };
 
 async function main() {
@@ -91,6 +97,27 @@ async function main() {
           expectedEdges,
           `expected ${expectedEdges.length} edges, rendered ${actualEdges.length}`,
         );
+        const renderedRoutes = await edges.evaluateAll((items) =>
+          items.map((item) => ({
+            id: item.getAttribute("data-id"),
+            path: item
+              .querySelector(".react-flow__edge-path")
+              ?.getAttribute("d"),
+          })),
+        );
+        const routedIds = new Set(
+          view.edges.filter((e) => e.route).map((e) => occurrence.get(e.id)),
+        );
+        for (const edge of renderedRoutes) {
+          if (edge.id && routedIds.has(edge.id)) {
+            assert(
+              edge.path &&
+                /^M/.test(edge.path) &&
+                !/NaN|Infinity|C/.test(edge.path),
+              `Invalid imported polyline: ${edge.id}`,
+            );
+          }
+        }
         console.log(
           `${view.name}: browser passed (${expectedNodes.length} nodes, ${expectedEdges.length} edges)`,
         );

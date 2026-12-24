@@ -3,8 +3,6 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 import { getClassDiagramByIdKey } from "../clients/get-class-diagram-by-id";
 import { getDiagramByIdKey } from "../clients/get-diagram-by-id";
-import { getElementsByModelIdKey } from "../clients/get-elements-by-model-id";
-import { getRelationshipsByModelIdKey } from "../clients/get-relationships-by-model-id";
 import { useRemoveClassElement } from "../clients/remove-class-element";
 import { useRemoveElement } from "../clients/remove-element";
 import { useUpdateClassDiagramLayout } from "../clients/update-class-diagram-layout";
@@ -34,11 +32,23 @@ export function useRemoveElementSync() {
       const node = nodes.find((n) => n.id === nodeId);
       if (!diagramId || !modelId) return;
 
-      // Item 10: "روابط هم حذف می‌شود" — remove connected edges from canvas in both modes
-      setEdges(edges.filter((e) => e.source !== nodeId && e.target !== nodeId));
-
       const isClassNode =
         node?.type === "class-node" || node?.type === "package-node";
+
+      if (mode === "model" && !isClassNode) {
+        removeElementServer.mutate(nodeId, {
+          onSuccess: () => {
+            if (useCanvasStore.getState().diagramId === diagramId)
+              removeNode(nodeId);
+            toast.success("Element deleted from model");
+          },
+          onError: ({ message }) =>
+            toast.error(message || "Failed to delete element"),
+        });
+        return;
+      }
+
+      setEdges(edges.filter((e) => e.source !== nodeId && e.target !== nodeId));
 
       if (isClassNode) {
         const diagramQuery = queryClient.getQueryData(
@@ -174,25 +184,6 @@ export function useRemoveElementSync() {
 
         removeNode(nodeId);
 
-        if (mode === "model") {
-          removeElementServer.mutate(nodeId, {
-            onSuccess: () => {
-              queryClient.invalidateQueries({
-                queryKey: ["workbench-data"],
-              });
-              queryClient.invalidateQueries({
-                queryKey: getElementsByModelIdKey(modelId),
-              });
-              queryClient.invalidateQueries({
-                queryKey: getRelationshipsByModelIdKey(modelId),
-              });
-              toast.success("Element deleted from model");
-            },
-          });
-        } else {
-          toast.success("Element removed from diagram");
-        }
-
         updateDiagramLayout.mutate(
           { id: diagramId, elementLayouts: filteredLayouts },
           {
@@ -200,6 +191,7 @@ export function useRemoveElementSync() {
               queryClient.invalidateQueries({
                 queryKey: getDiagramByIdKey(diagramId),
               });
+              toast.success("Element removed from diagram");
               queryClient.invalidateQueries({
                 queryKey: ["workbench-data"],
               });

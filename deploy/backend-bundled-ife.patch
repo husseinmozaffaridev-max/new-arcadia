@@ -1,0 +1,73 @@
+diff --git a/app/Services/ProjectAccess.php b/app/Services/ProjectAccess.php
+index b83b412..5fcc8b6 100644
+--- a/app/Services/ProjectAccess.php
++++ b/app/Services/ProjectAccess.php
+@@ -40,6 +40,10 @@ class ProjectAccess
+ 
+     public static function membership(int $projectId, int $userId, bool $lock = false): object
+     {
++        if (DB::table('projects')->where('id', $projectId)->where('bundled_example', 'ife')->exists()) {
++            return (object) ['role' => 'viewer', 'roles' => null];
++        }
++
+         $query = DB::table('project_members')->where('project_id', $projectId)->where('user_id', $userId);
+         $member = ($lock ? $query->lockForUpdate() : $query)->first();
+         abort_unless($member, 404, 'Project not found.');
+diff --git a/app/Http/Controllers/Api/ProjectController.php b/app/Http/Controllers/Api/ProjectController.php
+index 199a45b..2043a73 100644
+--- a/app/Http/Controllers/Api/ProjectController.php
++++ b/app/Http/Controllers/Api/ProjectController.php
+@@ -21,6 +21,8 @@ class ProjectController extends Controller
+     public function index(Request $request): JsonResponse
+     {
+         $projects = Project::whereHas('members', fn ($q) => $q->where('users.id', $request->user()->id))
++            ->orWhere('bundled_example', 'ife')
++            ->orderByRaw('CASE WHEN bundled_example IS NULL THEN 1 ELSE 0 END')
+             ->orderByDesc('created_at')->get();
+ 
+         return response()->json(['success' => true, 'data' => $projects->map(fn ($p) => $this->present($p, $request))]);
+diff --git a/database/migrations/2026_12_24_000001_add_bundled_ife_project.php b/database/migrations/2026_12_24_000001_add_bundled_ife_project.php
+new file mode 100644
+index 0000000..8ec4b28
+--- /dev/null
++++ b/database/migrations/2026_12_24_000001_add_bundled_ife_project.php
+@@ -0,0 +1,39 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::table('projects', function (Blueprint $table) {
++            $table->string('bundled_example')->nullable()->unique();
++        });
++
++        $example = [
++            'name' => 'In-Flight Entertainment (Capella 7.1)',
++            'description' => 'Built-in Arcadia example with 20 reference views across OA, SA, LA and PA. Create a project with the IFE checkbox to edit your own copy.',
++            'bundled_example' => 'ife',
++            'created_at' => now(),
++            'updated_at' => now(),
++        ];
++
++        if (DB::table('projects')->where('id', 8)->exists()) {
++            DB::table('projects')->insert($example);
++        } else {
++            DB::table('projects')->insert(['id' => 8, ...$example]);
++        }
++    }
++
++    public function down(): void
++    {
++        DB::table('projects')->where('bundled_example', 'ife')->delete();
++        Schema::table('projects', function (Blueprint $table) {
++            $table->dropUnique(['bundled_example']);
++            $table->dropColumn('bundled_example');
++        });
++    }
++};

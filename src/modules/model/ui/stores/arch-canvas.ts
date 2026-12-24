@@ -16,9 +16,11 @@ export type ElementNodeData = {
 };
 
 export type RelationshipEdgeData = {
+  hideLabel?: boolean;
   hierarchy?: boolean;
   hierarchyArrow?: boolean;
   capellaType?: string;
+  capellaRoute?: import("../helpers/imported-edge-path").SavedRoute;
   name: string;
   modelId: string;
   relationshipId: string;

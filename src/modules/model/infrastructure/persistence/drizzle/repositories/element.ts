@@ -15,9 +15,12 @@ import {
   ModelElement,
 } from "@/modules/model/domain/entities/element";
 import { ElementType } from "@/modules/model/domain/value-objects/element-type";
+import { planOccurrenceReparent } from "../../../../domain/policies/occurrence-ownership";
 import { SHORT_NAME_MAX_LENGTH } from "../../../../domain/policies/naming";
 import { findAvailableCountedName } from "../../../../domain/policies/uniqueness";
 import { db } from "../client";
+import { diagrams } from "../schemas/diagram";
+import { relationships } from "../schemas/relationship";
 import { elements } from "../schemas/element";
 
 type ElementRow = typeof elements.$inferSelect;
@@ -168,6 +171,10 @@ export class DrizzleElementRepository implements IElementRepository {
 
   async updateElement(payload: UpdateElementPayload): Promise<ModelElement> {
     return this.client.transaction(async (tx) => {
+      if (payload.parentId !== undefined) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(model_id::text, 0))
+          FROM elements WHERE id = ${payload.id}`);
+      }
       const [existing] = await tx
         .select()
         .from(elements)
@@ -200,6 +207,35 @@ export class DrizzleElementRepository implements IElementRepository {
           );
       }
       const now = new Date();
+      if (
+        payload.parentId !== undefined &&
+        payload.parentId !== existing.parentId &&
+        (existing.properties as ElementProperties).capellaSemanticId
+      ) {
+        const modelRows = await tx
+          .select({
+            id: elements.id,
+            properties: sql`jsonb_build_object('capellaSemanticId', ${elements.properties}->'capellaSemanticId',
+              'capellaType', ${elements.properties}->'capellaType',
+              'capellaRepresentationId', ${elements.properties}->'capellaRepresentationId')`,
+            parentId: elements.parentId,
+          })
+          .from(elements)
+          .where(eq(elements.modelId, existing.modelId))
+          .orderBy(elements.id);
+        const moves = planOccurrenceReparent(
+          modelRows,
+          existing.id,
+          payload.parentId,
+        );
+        for (const [id, parentId] of moves) {
+          if (id !== existing.id)
+            await tx
+              .update(elements)
+              .set({ parentId, updatedAt: now })
+              .where(eq(elements.id, id));
+        }
+      }
       const [updated] = await tx
         .update(elements)
         .set({
@@ -241,6 +277,26 @@ export class DrizzleElementRepository implements IElementRepository {
         .where(eq(elements.id, payload.id))
         .for("update");
       if (!element) return false;
+      const props = element.properties as Record<string, unknown>;
+      const matchOccurrence = (table: typeof elements | typeof relationships) =>
+        and(
+          eq(table.modelId, element.modelId),
+          sql`${table.properties}->>'capellaSemanticId' = ${props.capellaSemanticId}`,
+          sql`${table.properties}->>'capellaType' = ${props.capellaType}`,
+        );
+      const shared =
+        typeof props.capellaSemanticId === "string" &&
+        !!props.capellaSemanticId &&
+        typeof props.capellaType === "string" &&
+        !!props.capellaType;
+      const ids = shared
+        ? (
+            await tx
+              .select({ id: elements.id })
+              .from(elements)
+              .where(matchOccurrence(elements))
+          ).map((row) => row.id)
+        : [element.id];
       const [part] = await tx
         .select({ id: elements.id })
         .from(elements)
@@ -248,7 +304,7 @@ export class DrizzleElementRepository implements IElementRepository {
           and(
             eq(elements.modelId, element.modelId),
             inArray(elements.type, partTypes),
-            sql`${elements.properties}->>'partDefinitionId' = ${element.id}`,
+            inArray(sql`${elements.properties}->>'partDefinitionId'`, ids),
           ),
         )
         .limit(1);
@@ -256,20 +312,46 @@ export class DrizzleElementRepository implements IElementRepository {
         throw new Error(
           "Remove the physical parts before deleting their definition",
         );
-      await tx
+      if (shared)
+        await tx.delete(relationships).where(matchOccurrence(relationships));
+      const removed = await tx
         .delete(elements)
         .where(
           or(
-            eq(elements.id, element.id),
+            inArray(elements.id, ids),
             and(
-              eq(elements.parentId, element.id),
+              inArray(elements.parentId, ids),
               inArray(elements.type, portTypes),
             ),
             and(
               eq(elements.modelId, element.modelId),
               inArray(elements.type, definitionPortTypes),
-              sql`${elements.properties}->>'definitionPortId' = ${element.id}`,
+              inArray(sql`${elements.properties}->>'definitionPortId'`, ids),
             ),
+          ),
+        )
+        .returning({ id: elements.id });
+      const removedIds = removed.map((row) => row.id);
+      await tx
+        .update(elements)
+        .set({ parentId: null, updatedAt: new Date() })
+        .where(
+          and(
+            eq(elements.modelId, element.modelId),
+            inArray(elements.parentId, removedIds),
+          ),
+        );
+      await tx
+        .update(diagrams)
+        .set({
+          elementLayouts: sql`ARRAY(SELECT layout FROM unnest(${diagrams.elementLayouts}) WITH ORDINALITY AS item(layout, ordinal)
+          WHERE NOT (${inArray(sql`layout->>'elementId'`, removedIds)}) ORDER BY ordinal)`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(diagrams.modelId, element.modelId),
+            sql`EXISTS (SELECT 1 FROM unnest(${diagrams.elementLayouts}) AS layout WHERE ${inArray(sql`layout->>'elementId'`, removedIds)})`,
           ),
         );
       return true;

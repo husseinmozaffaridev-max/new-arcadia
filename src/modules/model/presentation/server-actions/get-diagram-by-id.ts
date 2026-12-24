@@ -29,6 +29,7 @@ export async function getDiagramById(
       query: { id },
       context: { token },
     });
+    cacheTag(`diagram-layouts-${response.modelId}`);
     return ok(response);
   } catch (error) {
     return fail(error);

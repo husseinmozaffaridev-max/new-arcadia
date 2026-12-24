@@ -1,3 +1,4 @@
+import { importedChainGraph } from "../helpers/imported-chain-graph";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -62,6 +63,8 @@ export function ChainGraphEditor({
   const update = useUpdateElement();
   const [graph, setGraph] = useState<ChainGraph>(() => {
     if (chain.properties?.chainGraph) return chain.properties.chainGraph;
+    const imported = importedChainGraph(chain,elements,relationships);
+    if(imported) return imported;
     const nodes = (chain.properties?.exchangePath ?? []).map(
       (referenceId, index) => ({
         id: `legacy-${index}`,
@@ -122,6 +125,14 @@ export function ChainGraphEditor({
       relationships,
     );
 
+  function moveInvolvement(index: number, offset: number) {
+    const nodes = [...graph.nodes];
+    const destination = index + offset;
+    if (destination < 0 || destination >= nodes.length) return;
+    [nodes[index], nodes[destination]] = [nodes[destination], nodes[index]];
+    setGraph({ ...graph, nodes });
+  }
+
   return (
     <details className="space-y-2 border-t pt-2">
       <summary>Control nodes and sequence links</summary>
@@ -168,9 +179,27 @@ export function ChainGraphEditor({
       >
         Add involvement
       </button>
-      {labels.map((node) => (
+      {labels.map((node, index) => (
         <div key={node.id} className="flex items-center justify-between gap-2">
           <span>{node.name}</span>
+          <button
+            type="button"
+            className={button}
+            disabled={index === 0}
+            aria-label={`Move ${node.name} earlier`}
+            onClick={() => moveInvolvement(index, -1)}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            className={button}
+            disabled={index === labels.length - 1}
+            aria-label={`Move ${node.name} later`}
+            onClick={() => moveInvolvement(index, 1)}
+          >
+            ↓
+          </button>
           <button
             type="button"
             className={button}
