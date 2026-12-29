@@ -35,4 +35,6 @@ A fresh backend uses project ID **8**. An existing installation that already use
 
 On an existing database, `pnpm db:setup` links the original IFE seed activities to their Capella identities. The Explorer then shows one entry per activity and the diagrams keep their individual placements and relationship endpoints.
 
+After pulling an update, run `pnpm install --frozen-lockfile` before `pnpm db:setup` so pnpm applies the repository's Drizzle Kit patch for empty PostgreSQL array defaults.
+
 See the [Capella comparison report](docs/capella-reference-audit.md) for what was verified on the sample.

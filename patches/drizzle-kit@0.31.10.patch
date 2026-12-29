@@ -1,0 +1,12 @@
+diff --git a/bin.cjs b/bin.cjs
+index 07274ea6f53fd54a129b3d338892feda6e995cff..2deec8a8cb49b704bcc8750c26de18c3661fb6b7 100644
+--- a/bin.cjs
++++ b/bin.cjs
+@@ -18316,6 +18316,7 @@ WHERE
+       column11.column_default = column11.column_default.replace(/::(.*?)(?<![^\w"])(?=$)/, "");
+       const columnDefaultAsString = column11.column_default.toString();
+       if (isArray) {
++        if (columnDefaultAsString === "'{}'") return columnDefaultAsString;
+         return `'{${columnDefaultAsString.slice(2, -2).split(/\s*,\s*/g).map((value) => {
+           if (["integer", "smallint", "bigint", "double precision", "real"].includes(column11.data_type.slice(0, -2))) {
+             return value;
