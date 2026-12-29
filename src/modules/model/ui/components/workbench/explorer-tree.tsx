@@ -41,6 +41,7 @@ import {
 import { CLASS_ELEMENT_TYPES } from "../../constants/class-diagram";
 import { getElementTypeIcon } from "../../constants/element-icons";
 import { LAYER_HEX_COLORS, OFFERED_LAYERS } from "../../constants/layer";
+import { explorerActivities } from "../../helpers/explorer-activities";
 import {
   getElementTypesForLayer,
   getElementVisual,
@@ -542,7 +543,7 @@ function ModelNode({
 
   const layerInfo = getLayerInfo(model.layer);
   const color = LAYER_HEX_COLORS[model.layer];
-  const archTree = buildElementTree(archElements);
+  const archTree = buildElementTree(explorerActivities(archElements));
   const classTree = buildClassElementTree(classElements);
   const allRoots = [...archTree, ...classTree];
   const folders = categorizeRoots(allRoots, model.layer);

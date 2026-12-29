@@ -33,4 +33,6 @@ git apply /path/to/new-arcadia/deploy/backend-bundled-ife.patch
 
 A fresh backend uses project ID **8**. An existing installation that already uses ID 8 keeps that project and creates the bundled example at a free ID. Look for its name on the Projects page. The bundled copy is read-only. Choose **Pre-populate with IFE example model** when creating a project to get an independent editable copy of all its diagrams, entities, relationships and traces.
 
+On an existing database, `pnpm db:setup` links the original IFE seed activities to their Capella identities. The Explorer then shows one entry per activity and the diagrams keep their individual placements and relationship endpoints.
+
 See the [Capella comparison report](docs/capella-reference-audit.md) for what was verified on the sample.

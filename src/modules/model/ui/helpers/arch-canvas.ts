@@ -45,6 +45,13 @@ export function buildArchNodes(
 ): ArchCanvasNode[] {
   const layoutMap = new Map(elementLayouts.map((l) => [l.elementId, l]));
   const elementsById = new Map(elements.map((element) => [element.id, element]));
+  const importedLayoutIds = new Set(
+    elements
+      .filter(
+        (element) => typeof element.properties?.capellaGraphicalId === "string",
+      )
+      .map((element) => element.id),
+  );
 
   const displayParents = new Map<string, string>();
   if (isArchitectureBlank(diagramType)) {
@@ -80,7 +87,7 @@ export function buildArchNodes(
         : undefined;
       const port = getElementTypeInfo(el.type).category === "port";
       const displayedParent = displayParents.get(el.id);
-      const imported = typeof el.properties?.capellaSemanticId === "string";
+      const imported = importedLayoutIds.has(el.id);
       const sourceRecord = el.properties?.capellaRecord as { attributes?: { kind?: string } } | undefined;
       const controlKind = el.properties?.controlKind ?? sourceRecord?.attributes?.kind;
 
@@ -144,10 +151,7 @@ export function buildArchNodes(
           layoutMap.get(node.data.elementId)?.position ?? node.position;
         const x = childAbs.x - parentAbs.x;
         const y = childAbs.y - parentAbs.y;
-        if (
-          typeof elementsById.get(node.id)?.properties?.capellaSemanticId ===
-          "string"
-        ) {
+        if (importedLayoutIds.has(node.id)) {
           node.position = { x, y };
         } else if (node.type === "port-node") {
           const type = node.data.elementType;
@@ -206,7 +210,7 @@ export function buildArchNodes(
     )
       continue;
     const owner = nodesById.get(node.parentId);
-    if (owner && !elementsById.get(node.id)?.properties?.capellaSemanticId) {
+    if (owner && !importedLayoutIds.has(node.id)) {
       node.position.x = (owner.width ?? 160) - 7;
     }
   }

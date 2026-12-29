@@ -79,6 +79,15 @@ export async function getWorkbenchData(
           description: el.description,
           parentId: el.parentId,
           status: el.properties.status,
+          properties:
+            el.type === "OperationalActivity"
+              ? {
+                  status: el.properties.status,
+                  capellaType: el.properties.capellaType,
+                  capellaSemanticId: el.properties.capellaSemanticId,
+                  capellaGraphicalId: el.properties.capellaGraphicalId,
+                }
+              : undefined,
           createdAt: el.createdAt,
           updatedAt: el.updatedAt,
         }));
